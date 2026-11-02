@@ -130,6 +130,9 @@ class WebStreamer:
             self.metrics_tracker.update(metrics.to_dict())
 
     def _load_snapshot_yamls(self):
+        if not self.snapshot_dir:
+            self._snapshot_yamls = []
+            return
         pattern = os.path.join(self.snapshot_dir, '**', '*.yaml')
         yaml_paths = list(glob.glob(pattern, recursive=True))
         self._snapshot_yamls = sorted(list(set(yaml_paths)))

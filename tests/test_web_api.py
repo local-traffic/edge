@@ -1,11 +1,15 @@
+import numpy as np
 import pytest
+import supervision as sv
 import yaml
 
 from backend.decibel_meter import DummyDecibelMeter, ThreadedDecibelMeter
 from backend.events.db_handler import SQLiteHandler
 from backend.events.event_manager import EventManager
-from backend.processing import PCConfig
+from backend.processing import FrameTimingMetrics, PCConfig
+from backend.snapshot_saver import save_snapshot_with_metadata
 from backend.track_manager import TrackManager
+from backend.video_utils import VideoRingBuffer
 from backend.web_streamer import WebStreamer
 from backend.zone_manager import ZoneManager
 
@@ -14,18 +18,19 @@ ROAD_POLYGON_ZONE = {"name": "Road polygon", "type": "polygon", "geometry": [[0,
 
 
 @pytest.fixture
-def zone_config_path(tmp_path):
+def zone_config_path(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)  # WebStreamer creates recordings/ in the working directory
     config_path = tmp_path / "zones.yaml"
     config_path.write_text(yaml.safe_dump({"zones": [MAIN_CROSSING_ZONE]}))
     return config_path
 
 
-def new_web_streamer(zone_config_path, stats_handler=None):
+def new_web_streamer(zone_config_path, **web_streamer_options):
     event_manager = EventManager(noise_meter_thread=ThreadedDecibelMeter(DummyDecibelMeter()))
     track_manager = TrackManager()
     zone_config = yaml.safe_load(zone_config_path.read_text())
     zone_manager = ZoneManager(event_manager, track_manager, zone_config, str(zone_config_path))
-    return WebStreamer(zone_manager, track_manager, PCConfig(), stats_handler=stats_handler)
+    return WebStreamer(zone_manager, track_manager, PCConfig(), **web_streamer_options)
 
 
 @pytest.fixture
@@ -108,3 +113,131 @@ def test_stats_with_empty_sqlite_returns_empty_list(zone_config_path, tmp_path):
 
 def test_metrics_before_first_frame_are_unavailable(api_client):
     assert api_client.get("/metrics").status_code == 503
+
+
+class OneCarDetector:
+    def predict(self, image, conf_threshold=0.3):
+        return sv.Detections(
+            xyxy=np.array([[10.0, 10.0, 50.0, 40.0]]), confidence=np.array([0.8]), class_id=np.array([3])
+        )
+
+
+def save_car_snapshot(snapshot_dir, zone_name="Main Crossing", event_type="line_cross", class_name="car"):
+    return save_snapshot_with_metadata(
+        frame=np.full((120, 160, 3), 128, dtype=np.uint8), timestamp=1767225600.0 + len(list(snapshot_dir.rglob("*.yaml"))),
+        zone_name=zone_name, event_type=event_type, tracker_id=7, class_id=3, class_name=class_name,
+        confidence=0.9, bounding_box=[10, 10, 50, 40], direction="in", base_dir=str(snapshot_dir),
+    )
+
+
+@pytest.fixture
+def snapshot_api_client(zone_config_path, tmp_path):
+    snapshot_dir = tmp_path / "snapshots"
+    save_car_snapshot(snapshot_dir)
+    save_car_snapshot(snapshot_dir, zone_name="Road polygon", event_type="zone_enter", class_name="truck")
+    web_streamer = new_web_streamer(zone_config_path, snapshot_dir=str(snapshot_dir), detector=OneCarDetector())
+    return web_streamer._create_app().test_client()
+
+
+def test_detections_without_snapshot_dir_are_empty(api_client):
+    detections_response = api_client.get("/api/detections")
+
+    assert detections_response.status_code == 200
+    assert detections_response.get_json()["detections"] == []
+
+
+def test_detections_list_snapshots_with_filters(snapshot_api_client):
+    all_detections = snapshot_api_client.get("/api/detections").get_json()
+    truck_detections = snapshot_api_client.get("/api/detections?class_name=truck").get_json()
+
+    assert all_detections["total"] == 2
+    assert all_detections["zones"] == ["Main Crossing", "Road polygon"]
+    assert all_detections["event_types"] == ["line_cross", "zone_enter"]
+    assert [detection["zone_name"] for detection in truck_detections["detections"]] == ["Road polygon"]
+
+
+def test_detection_metadata_image_and_thumbnail(snapshot_api_client):
+    metadata = snapshot_api_client.get("/api/detections/metadata/0").get_json()
+    annotated_image_response = snapshot_api_client.get("/api/image/0?threshold=0.5")
+    thumbnail_response = snapshot_api_client.get("/api/thumbnail/0")
+
+    assert metadata["object"]["class_name"] == "car"
+    assert annotated_image_response.mimetype == "image/jpeg" and annotated_image_response.data
+    assert thumbnail_response.mimetype == "image/jpeg" and thumbnail_response.data
+
+
+def test_detection_with_invalid_index_is_bad_request(snapshot_api_client):
+    assert snapshot_api_client.get("/api/image/9").status_code == 400
+    assert snapshot_api_client.get("/api/thumbnail/9").status_code == 400
+    assert snapshot_api_client.get("/api/detections/metadata/9").status_code == 400
+
+
+CALIBRATION = {
+    "corners": [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]],
+    "edge_lengths": {"top": 10.0, "left": 15.0, "bottom": 10.0},
+}
+
+
+def test_perspective_is_saved_and_deleted(api_client, zone_config_path):
+    assert api_client.get("/api/perspective").get_json()["enabled"] is False
+
+    assert api_client.post("/api/perspective", json=CALIBRATION).status_code == 200
+    assert api_client.get("/api/perspective").get_json()["enabled"] is True
+    assert yaml.safe_load(zone_config_path.read_text())["perspective_transform"] == CALIBRATION
+
+    assert api_client.delete("/api/perspective").status_code == 200
+    assert api_client.get("/api/perspective").get_json()["enabled"] is False
+
+
+def test_perspective_with_three_corners_or_missing_edge_is_rejected(api_client):
+    three_corners = {**CALIBRATION, "corners": CALIBRATION["corners"][:3]}
+    missing_bottom_edge = {**CALIBRATION, "edge_lengths": {"top": 10.0, "left": 15.0}}
+
+    assert api_client.post("/api/perspective", json=three_corners).status_code == 400
+    assert api_client.post("/api/perspective", json=missing_bottom_edge).status_code == 400
+
+
+def test_camera_controls_are_unavailable_for_video_files(api_client):
+    assert api_client.get("/api/camera/settings").get_json()["is_picamera"] is False
+    assert api_client.post("/api/camera/settings", json={"af_window": [0, 0, 1, 1]}).status_code == 400
+    assert api_client.post("/api/camera/reset").status_code == 400
+
+
+def test_track_history_length_is_set(api_client):
+    assert api_client.post("/api/tracks/settings", json={"history_length": 5}).status_code == 200
+
+    assert api_client.get("/api/tracks").get_json() == {"tracks": [], "history_length": 5}
+    assert api_client.post("/api/tracks/settings", json={"history_length": 0}).status_code == 400
+
+
+def test_noise_devices_include_the_dummy_device(api_client, zone_config_path):
+    device_names = [device["name"] for device in api_client.get("/api/noise/devices").get_json()]
+
+    assert "Dummy - 0 dB(A)" in device_names
+    assert api_client.post("/api/noise/device", json={"device_index": -1}).status_code == 200
+    assert yaml.safe_load(zone_config_path.read_text())["noise_measurement"] == {"device_index": -1}
+    assert api_client.get("/api/noise/level?n=5").get_json()["device_index"] == -1
+
+
+def test_save_clip_writes_the_ring_buffer(zone_config_path, tmp_path):
+    ring_buffer = VideoRingBuffer(buffer_duration=1.0, fps=10)
+    api_client = new_web_streamer(zone_config_path, ring_buffer=ring_buffer)._create_app().test_client()
+    assert api_client.post("/api/clip/save").status_code == 400
+
+    for _ in range(10):
+        ring_buffer.add_frame(np.zeros((48, 64, 3), dtype=np.uint8))
+    clip_response = api_client.post("/api/clip/save")
+
+    assert clip_response.status_code == 200
+    assert clip_response.get_json()["frames"] == 10
+    assert (tmp_path / "recordings" / clip_response.get_json()["filename"]).exists()
+
+
+def test_metrics_are_averaged_after_frames(zone_config_path):
+    web_streamer = new_web_streamer(zone_config_path)
+    api_client = web_streamer._create_app().test_client()
+
+    web_streamer.update_metrics(FrameTimingMetrics(inference_ms=10.0))
+    web_streamer.update_metrics(FrameTimingMetrics(inference_ms=20.0))
+
+    assert api_client.get("/metrics").get_json()["inference_ms"] == 15.0
