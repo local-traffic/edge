@@ -66,129 +66,94 @@ Project has pyinfra deployment scripts
 - No suggestions beyond the scope of the review.
 - No compliments on the code before or after the review.
 
-### Detection Command Examples
+## Checks (run before finishing any change)
+
 ```bash
-# With video file for testing
-python main.py --source recordings/test.avi --loop
+scripts/check.sh            # fast, ~15 s: ruff, unit tests + coverage, frontend lint + build
+scripts/check.sh --full     # + video pipeline tests, changed lines >= 80 % covered vs main (~1-2 min)
+scripts/check.sh --ui       # + Playwright UI tests against the app (frontend / Flask API changes)
+scripts/check.sh --pi       # + whole suite on the rpi with Hailo (pyinfra run_tests.py)
+```
+Exit code 0 and `CHECK PASSED` = done. Failing steps print their log tail; full logs in `test_results/check/`,
+coverage HTML in `test_results/coverage/`, UI screenshots in `test_results/ui/`.
 
-# With Hailo AI accelerator (RPi 5 + AI Kit)
-python main.py --model_type hailo --model_path yolov8n.hef
+Single tests: `uv run pytest tests/test_zones.py -q`, pipeline with another detector:
+`uv run pytest -m slow --model_type hailo --model_path yolov8n.hef`.
 
+### Test videos and expected counts
+- Pipeline tests run every `test_videos/<name>.<ext>` that has `test_videos/<name>.zones.yaml` next to it.
+- `test_videos/<name>.expected.yaml` holds counts **counted by hand by the user**. Never edit these files.
+  ```yaml
+  tolerance: 0                 # optional, allowed difference per class
+  known_failure: ""            # optional, non-empty = test xfails with this reason
+  zones:
+    Main Crossing:
+      in: {car: 2}
+      out: {car: 1, bicycle: 1}
+    Road polygon:
+      zone_enter: {car: 3}
+  ```
+- Videos are private (real street) and gitignored; only the yaml files are tracked.
 
-### Development Setup
-
-**PC:**
+### Running the app as an agent
 ```bash
-uv init
-uv add -r requirements.txt
-source .venv/bin/activate  # or venv\Scripts\activate on Windows
+uv run python scripts/count_video.py test_videos/cars_2.avi    # headless counts (+ comparison with expected)
+scripts/app.sh start [video] [model]    # app on http://localhost:9191 in test_results/app/, waits for the API
+curl -s http://localhost:9191/api/zones # inspect / change zones, threshold, stats via the Flask API
+scripts/app.sh logs | status | stop     # always stop when done
+uv run python main.py --source <video> --report_json out.json --max_frames 300   # JSON counts + events
+```
+Headless runs must not write into the repo root: `count_video.py` and `app.sh` use their own run dirs, so the
+real `zones.yaml`, `traffic_stats.db` and `snapshots/` stay untouched.
+
+### Development setup
+```bash
+uv sync                                   # .venv with system site-packages (pyaudio comes from Debian)
+(cd frontend && npm ci && npm run build)
 ```
 
-### Running Tests
+### Frontend development (Vite dev server + Flask backend)
+**When changing the frontend, start the backend and the Vite dev server (both in background) and check the change
+in the browser at http://localhost:3000.** From the repo root:
 ```bash
-uv run pytest           # run all unit tests
-uv run pytest -v        # verbose output
-uv run pytest -x        # stop on first failure
-uv run pytest --model_type hailo --model_path yolov8n.hef   # detector for the video pipeline tests (default yolo yolov8n.pt)
-
-# whole suite on the rpi with its Hailo model, log in test_results/rpi_pytest.log
-pyinfra pyinfra/inventory.py pyinfra/run_tests.py --limit rpi -y
+uv run python main.py --web_stream --source test_videos/cars_2.avi --loop --model_path yolov8n.pt
+npm --prefix frontend run dev
 ```
-Pipeline tests run every `test_videos/<name>.<ext>` that has a `test_videos/<name>.zones.yaml` next to it.
+Vite proxies `/api/*`, `/video_feed` and `/metrics` to Flask on port 9090. Check the browser console for errors.
 
-### OpenCV GStreamer Check
+### Detection command examples
 ```bash
-# Verify GStreamer support in OpenCV after env install
-python -c "import cv2; print(cv2.getBuildInformation())" | grep -i gstreamer
+python main.py --source recordings/test.avi --loop                     # video file
+python main.py --model_type hailo --model_path yolov8n.hef             # RPi 5 + AI Kit
+python -c "import cv2; print(cv2.getBuildInformation())" | grep -i gstreamer   # GStreamer support in OpenCV
 ```
 
-### Development Mode (Vite Dev Server + Flask Backend)
+## Deployment to Raspberry Pi (pyinfra, user only)
 
-**When changing the frontend, always start the local PC version (backend + Vite dev server, both in background) so the change can be checked interactively in the browser at http://localhost:3000.** Known-working commands from the repo root:
+Hosts are in `pyinfra/inventory.py` (local, from `inventory.example.py`). Agents never run these, see
+"Autonomous work".
 ```bash
-uv run python main.py --web_stream --source recordings/event_20260129_135641.avi --loop --model_path yolov8n.pt
-cd frontend && npm run dev
+pyinfra pyinfra/inventory.py pyinfra/setup_host.py --limit rpi            # once per Pi
+pyinfra pyinfra/inventory.py pyinfra/install_environment.py --limit rpi   # when dependencies change
+pyinfra pyinfra/inventory.py pyinfra/upload_code.py --limit rpi           # code
+pyinfra pyinfra/inventory.py pyinfra/deploy.py --limit rpi                # all-in-one, restarts local-traffic, checks /metrics
+pyinfra pyinfra/inventory_docker.py pyinfra/install_environment.py -y     # Docker fresh-install test image
 ```
+Add `--dry` to preview.
 
-For frontend development with hot module reload, run the Vite dev server separately from the Flask backend:
+## Autonomous work (long unattended runs)
 
-**Terminal 1: Start Flask Backend**
-```bash
-cd /workspace
-python main.py --web_stream --source <your_video_source>
-
-# Examples:
-python main.py --web_stream --source picamera  # RPi with camera
-python main.py --web_stream --source gstreamer  # PC receiving stream
-python main.py --web_stream --source test.mp4 --loop  # Video file
-```
-
-**Note**: The Flask backend will start on port **9090** by default (matches Vite proxy).
-
-**Terminal 2: Start Vite Dev Server**
-```bash
-cd /workspace/frontend
-npm run dev
-```
-
-Access the application at: **http://localhost:3000**
-
-The Vite dev server will automatically proxy requests to the Flask backend:
-- `/api/*` → `http://localhost:9090/api/*` (zones, settings, detections)
-- `/video_feed` → `http://localhost:9090/video_feed` (MJPEG stream)
-- `/metrics` → `http://localhost:9090/metrics` (performance metrics)
-
-
-4. **Check browser console** for CORS errors or connection failures
-
-## Deployment to Raspberry Pi
-
-scripts in pyinfra/ define the deployment
-
-
-
-
-
-
-
-**Pyinfra:**
-
-
-### Initial Configuration
-
-Edit `pyinfra/inventory.py`:
-
-### Deployment Commands
-
-**Deploy to all devices:**
-```bash
-
-**Rolling update (one device at a time):**
-```bash
-pyinfra pyinfra/inventory.py   pyinfra/monitor.py --data deploy_tag=v1.2.3 --parallel 1
-```
-
-**Deploy (host setup once, environment when dependencies change, code on every change):**
-```bash
-pyinfra pyinfra/inventory.py pyinfra/setup_host.py --limit rpi
-pyinfra pyinfra/inventory.py pyinfra/install_environment.py --limit rpi
-pyinfra pyinfra/inventory.py pyinfra/upload_code.py --limit rpi
-```
-
-**All-in-one idempotent host deploy (after setup_host; stops the old car-statistics service, restarts local-traffic, checks /metrics):**
-```bash
-pyinfra pyinfra/inventory.py pyinfra/deploy.py --limit rpi
-```
-
-**Docker fresh-install test image on the Pi:**
-```bash
-pyinfra pyinfra/inventory_docker.py pyinfra/install_environment.py -y
-```
-
-**Dry-run (preview changes):**
-```bash
---dry
-```
+Claude may work for hours without the user. The `work-queue` skill (`.claude/skills/work-queue/SKILL.md`)
+takes tasks from `plan/work_queue.md`. Rules for every session, attended or not:
+- One branch per task from `main`; commit only after `scripts/check.sh --full` passes. Never merge or push:
+  the user reviews and merges.
+- Decide alone: code, tests, refactoring, plan notes, dependencies with permissive licenses.
+- Wait for the user (write it in the queue, take the next task): new non-permissive dependency, deleting data or
+  recordings, zone/threshold changes on a live Pi, anything in `plan/publish_public_repo.md`, changing
+  `*.expected.yaml`, `.env`, `pyinfra/inventory.py`, `zones_rpi_*.yaml`.
+- The only command that may touch the Pi is `scripts/check.sh --pi` (`run_tests.py --limit rpi`, host `rpi`).
+- A changed count in the pipeline tests is a behaviour change: say so in the commit message.
+- Regression tests go into the existing test file of the area, never a new file per bug.
 
 
 #### References
@@ -203,11 +168,11 @@ pyinfra pyinfra/inventory_docker.py pyinfra/install_environment.py -y
 ### Core Design Pattern
 The codebase follows a **modular, shared-core architecture**:
 
-1. **Shared Processing Logic** (`processing.py`): Main detection/tracking loop used by all platforms
+1. **Shared Processing Logic** (`backend/processing.py`): Main detection/tracking loop used by all platforms
 2. **Unified Entry Point**: `main.py` handles both PC and RPi platforms through command-line arguments
-3. **Video Source Abstraction** (`video_source.py`): Unified interface for OpenCV sources, Pi Camera, and GStreamer
-4. **Model Abstraction** (`detectors/`): Modular detector package supporting YOLO, RF-DETR, Hailo, NCNN, and motion detection
-5. **Event-Driven Architecture** (`event_manager.py`): Events dispatched to listeners (DB, console, etc.)
+3. **Video Source Abstraction** (`backend/video_source.py`): Unified interface for OpenCV sources, Pi Camera, and GStreamer
+4. **Model Abstraction** (`backend/detectors/`): Modular detector package supporting YOLO, RF-DETR, Hailo, NCNN, and motion detection
+5. **Event-Driven Architecture** (`backend/events/`): Events dispatched to listeners (DB, console, SSE, report)
 
 ### Key Architectural Concepts
 
@@ -237,7 +202,8 @@ Video Source → Detector → Tracker (ByteTrack) → Motion Detectors → Zone 
 **Event System:**
 - Events: `line_cross`, `zone_enter`, `zone_exit`
 - Listeners implement `handle_event(event)` method
-- Built-in listeners: `ConsoleEventListener`, `PostgresHandler`
+- Zones queue events per track; `EventManager` dispatches them when the track completes (with final speed) or at stream end
+- Built-in listeners: `ConsoleEventListener`, `SQLiteHandler`, `PostgresHandler`, `EventBroadcaster` (SSE), `ZoneCountReport` (`--report_json`)
 
 **Motion Detection:**
 - `MovingObjectDetector`: Detects objects with significant displacement (centroid movement > threshold)
@@ -358,7 +324,7 @@ The `WebStreamer` class runs a Flask server in a background thread serving MJPEG
 
 ### When Adding Features
 
-1. **Shared Logic**: Add to `processing.py` if used by all platforms
+1. **Shared Logic**: Add to `backend/processing.py` if used by all platforms
 2. **Platform-Specific**: Modify `main.py` only if platform-specific behavior is needed (rare)
 3. **Configuration**: Add new parameters to `ProcessingConfig` dataclass and update `add_common_args()`
 4. **Event Listeners**: Implement `handle_event(event)` method and register with `EventManager`
@@ -371,9 +337,9 @@ The `WebStreamer` class runs a Flask server in a background thread serving MJPEG
 
 ### When Adding Zone Types
 
-1. Subclass `ZoneWrapper` from `zone_manager.py`
-2. Implement `update(detections, event_manager)` and `annotate(frame)`
-3. Add to `ZoneManager.load_config()` type dispatch
+1. Subclass `ZoneWrapper` from `backend/zones.py`
+2. Implement `update(detections, event_manager, original_frame)`, `annotate(frame)`, `to_dict()`, `update_geometry()`
+3. Add to the type dispatch in `ZoneManager.add_zone()`
 
 
 ### Performance Tuning
@@ -401,34 +367,25 @@ Tested with YOLOv8n model at 1280x720 resolution:
 ## File Structure Reference
 
 ```
-Core Processing:
-├── processing.py           # Main detection loop, config system, pipeline setup
-├── detectors/              # Detector package
-│   ├── base.py            # BaseDetector abstract class
-│   ├── yolo.py            # YOLO detector
-│   ├── rfdetr.py          # RF-DETR detector
-│   ├── ncnn.py            # NCNN detector (CPU optimized)
-│   ├── hailo.py           # Hailo detector (hardware accelerated)
-│   ├── motion.py          # Motion-based detector
-│   └── factory.py         # Detector factory function
-├── video_source.py         # Video source abstraction
-├── zone_manager.py         # Line/polygon zone detection with events
-├── event_manager.py        # Event dispatch system
-├── db_handler.py           # PostgreSQL event storage
-├── video_utils.py          # Ring buffer, event recording
-├── stationary_utils.py     # Motion detection utilities
-├── console_listener.py     # Console logging for events
-└── web_streamer.py         # Web-based video streaming
-
-Entry Point:
-└── main.py                 # Universal application (PC and RPi)
-
-Configuration:
-├── zones.yaml              # Zone definitions
-├── .env                    # Environment variables (DB connection)
-├── requirements.txt        # PC dependencies
-├── requirements-rpi.txt    # RPi dependencies
-└── pyproject.toml          # Project metadata (uv package manager)
+main.py                         # entry point (PC and RPi)
+backend/
+├── processing.py               # detection loop, ProcessingConfig, pipeline setup
+├── detectors/                  # base, factory, yolo, rfdetr, ncnn, hailo, motion
+├── video_source.py             # OpenCV / GStreamer / Pi Camera sources
+├── zones.py                    # LineZoneWrapper, PolygonZoneWrapper
+├── zone_manager.py             # loads/saves zones.yaml, perspective, camera and detection settings
+├── track_manager.py, speed_calculator.py, perspective_transformation.py, stationary_utils.py
+├── events/                     # event_manager, db_handler (SQLite/PostgreSQL), console_listener,
+│                               # event_broadcaster (SSE), zone_count_report (--report_json)
+├── video_utils.py              # ring buffer, event clip writer
+├── snapshot_saver.py, decibel_meter.py, app_config.py
+└── web_streamer.py             # Flask API + MJPEG stream + built frontend
+frontend/                       # Vue 3 + PrimeVue (Sakai) web UI, eslint
+scripts/                        # check.sh, app.sh, count_video.py
+tests/                          # unit tests, test_video_pipeline.py (slow), ui/ (Playwright, --ui)
+pyinfra/                        # Raspberry Pi deployment and run_tests.py
+plan/                           # local plans and work_queue.md (gitignored)
+zones.yaml, .env, requirements-rpi.txt, pyproject.toml
 ```
 
 ## Coding Standards for Generated Code
