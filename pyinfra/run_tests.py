@@ -32,9 +32,10 @@ def find_test_video_file_names():
         if video_path.suffix != ".yaml" and video_path.with_suffix(".zones.yaml").exists()
     ]
     return sorted(
-        file_name
+        companion_path.name
         for video_path in videos_with_zone_configs
-        for file_name in (video_path.name, video_path.with_suffix(".zones.yaml").name)
+        for companion_path in (video_path, video_path.with_suffix(".zones.yaml"), video_path.with_suffix(".expected.yaml"))
+        if companion_path.exists()
     )
 
 

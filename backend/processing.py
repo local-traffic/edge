@@ -23,6 +23,7 @@ from .events.db_handler import PostgresHandler, SQLiteHandler
 from .events.console_listener import ConsoleEventListener
 from .web_streamer import WebStreamer
 from .events.event_broadcaster import EventBroadcaster
+from .events.zone_count_report import ZoneCountReport
 from .tracker_utils import BoxmotTrackerWrapper, SupervisionTrackerWrapper
 from .track_manager import TrackManager
 from .speed_calculator import SpeedCalculator
@@ -107,6 +108,10 @@ class ProcessingConfig:
     # Misc
     loop: bool = False
     fps_limit: float = 0.0
+
+    # Headless runs
+    report_json: Optional[str] = None
+    max_frames: int = 0  # 0 = until the stream ends
 
     # Audio noise meter
     audio_device_index: Optional[int] = None
@@ -242,6 +247,14 @@ def add_common_args(parser, defaults: ProcessingConfig):
         "--fps_limit", type=float, default=defaults.fps_limit,
         help="Limit replay FPS (0 for no limit)"
     )
+    parser.add_argument(
+        "--report_json", type=str, default=None,
+        help="Write per-zone counts and events as JSON to this path when the run ends"
+    )
+    parser.add_argument(
+        "--max_frames", type=int, default=defaults.max_frames,
+        help="Stop after this many frames (0 = until the stream ends)"
+    )
 
     return parser
 
@@ -306,6 +319,11 @@ def setup_pipeline(config: ProcessingConfig, video_source: BaseVideoSource):
     event_manager.add_listener(event_broadcaster)
     print("Attached Event Broadcaster for SSE")
 
+    zone_count_report = None
+    if config.report_json:
+        zone_count_report = ZoneCountReport()
+        event_manager.add_listener(zone_count_report)
+
     db_handler = None
     sqlite_handler = None
 
@@ -342,6 +360,7 @@ def setup_pipeline(config: ProcessingConfig, video_source: BaseVideoSource):
         "track_manager": track_manager,
         "event_manager": event_manager,
         "event_broadcaster": event_broadcaster,
+        "zone_count_report": zone_count_report,
         "db_handler": db_handler,
         "sqlite_handler": sqlite_handler,
         "zone_manager": zone_manager,
@@ -536,6 +555,17 @@ def process_frame(
     return annotated_frame, (metrics if collect_metrics else None)
 
 
+def summarize_run(config, processed_frame_count, frame_error_count, elapsed_seconds):
+    return {
+        "model_type": config.model_type,
+        "model_path": config.model_path,
+        "frames": processed_frame_count,
+        "frame_errors": frame_error_count,
+        "elapsed_s": round(elapsed_seconds, 2),
+        "fps": round(processed_frame_count / elapsed_seconds, 2) if elapsed_seconds > 0 else 0.0,
+    }
+
+
 def run_processing_loop(
     video_source: BaseVideoSource,
     config: ProcessingConfig
@@ -592,9 +622,15 @@ def run_processing_loop(
     print("Starting processing loop... Press 'q' to quit.")
 
     target_frame_time = 1.0 / config.fps_limit if config.fps_limit > 0 else 0
+    processed_frame_count = 0
+    frame_error_count = 0
+    run_start_time = time.perf_counter()
 
     try:
         while True:
+            if config.max_frames and processed_frame_count >= config.max_frames:
+                print(f"Reached --max_frames {config.max_frames}.")
+                break
             loop_start_time = time.perf_counter()
             ret, frame = video_source.read()
             if not ret:
@@ -608,6 +644,7 @@ def run_processing_loop(
                     print("Stream ended.")
                     break
 
+            processed_frame_count += 1
             try:
                 annotated_frame, metrics = process_frame(
                     frame, config, pipeline, trace_annotator,
@@ -622,6 +659,7 @@ def run_processing_loop(
 
 
             except Exception as e:
+                frame_error_count += 1
                 print(f"Error processing frame: {e}")
                 import traceback
                 traceback.print_exc()
@@ -631,7 +669,13 @@ def run_processing_loop(
                 time.sleep(target_frame_time - elapsed)
 
     finally:
-        # Cleanup
+        pipeline["event_manager"].flush_pending_events()
+        if pipeline["zone_count_report"]:
+            run_summary = summarize_run(
+                config, processed_frame_count, frame_error_count, time.perf_counter() - run_start_time
+            )
+            pipeline["zone_count_report"].write_json(config.report_json, run_summary)
+            print(f"Wrote zone count report to {config.report_json}")
         if pipeline.get("noise_meter"):
             try:
                 pipeline["noise_meter"].stop()

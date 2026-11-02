@@ -37,7 +37,7 @@ class EventManager:
     def __init__(self, noise_meter_thread: ThreadedDecibelMeter):
         self.events = []
         self.listeners = []
-        self.pending_events = {}  # tracker_id -> Event (waiting for track completion)
+        self.pending_events: dict[int, list[Event]] = {}  # waiting for track completion
         self._noise_meter_thread = noise_meter_thread
 
     def add_listener(self, listener):
@@ -46,19 +46,23 @@ class EventManager:
 
     def queue_event(self, event: Event):
         """Queue an event for later dispatch when track completes."""
-        self.pending_events[event.tracker_id] = event
+        self.pending_events.setdefault(event.tracker_id, []).append(event)
         time_str = time.strftime('%H:%M:%S', time.localtime(event.timestamp))
         direction_str = f" ({event.direction})" if event.direction else ""
         print(f"[{time_str}] Queued: {event.event_type} in '{event.zone_name}' | "
               f"ID: {event.tracker_id} ({event.class_name}){direction_str}")
 
     def finalize_event(self, tracker_id: int, final_speed: SpeedMeasurement):
-        """Dispatch pending event with final speed measurement."""
-        if tracker_id not in self.pending_events:
-            return
-        event = self.pending_events.pop(tracker_id)
-        event.speed_measurement = final_speed
-        self.dispatch(event)
+        """Dispatch pending events of the track with final speed measurement."""
+        for event in self.pending_events.pop(tracker_id, []):
+            event.speed_measurement = final_speed
+            self.dispatch(event)
+
+    def flush_pending_events(self):
+        """Dispatch events of tracks still open when the stream ends, keeping their queued speed."""
+        for tracker_id in list(self.pending_events):
+            for event in self.pending_events.pop(tracker_id):
+                self.dispatch(event)
 
     def dispatch(self, event: Event):
         """
