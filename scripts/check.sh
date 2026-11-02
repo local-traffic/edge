@@ -52,7 +52,7 @@ if $run_full; then
     run_step diff-coverage uv run diff-cover test_results/coverage.xml --compare-branch=main \
         --fail-under="$DIFF_COVERAGE_MIN_PERCENT"
 fi
-$run_ui && run_step ui uv run pytest tests/ui -q -p no:cacheprovider
+$run_ui && run_step ui uv run pytest tests/ui --ui -q -p no:cacheprovider
 $run_pi && run_step pi uv run pyinfra pyinfra/inventory.py pyinfra/run_tests.py --limit rpi -y
 
 if ((${#failed_steps[@]})); then

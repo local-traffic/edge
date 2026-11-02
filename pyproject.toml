@@ -36,7 +36,10 @@ dev = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["slow: runs real videos through the detection pipeline (deselect with -m \"not slow\")"]
+markers = [
+    "slow: runs real videos through the detection pipeline (deselect with -m \"not slow\")",
+    "ui: Playwright tests against the app started by scripts/app.sh (run with --ui)",
+]
 python_files = "test_*.py"
 
 [tool.uv]
