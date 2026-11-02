@@ -22,8 +22,6 @@
 
 <script setup>
 import Panel from 'primevue/panel'
-import Chip from 'primevue/chip'
-import Divider from 'primevue/divider'
 import { DEFAULT_METRICS } from '../../composables/useMetrics'
 
 defineProps({
@@ -41,12 +39,6 @@ function formatNumber(value, decimals = 0) {
 function formatTime(value) {
   if (typeof value !== 'number') return '0 ms'
   return `${value.toFixed(1)} ms`
-}
-
-function formatTimestamp(timestamp) {
-  if (!timestamp) return 'Never'
-  const date = new Date(timestamp)
-  return date.toLocaleTimeString()
 }
 </script>
 

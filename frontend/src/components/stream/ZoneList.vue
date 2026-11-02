@@ -92,10 +92,6 @@ function handleZoneClick(zone) {
   emit('select', zone.name)
 }
 
-function handleNameChange(zoneName) {
-  // emit('update', zoneName) - removed to prevent re-fetch loop
-}
-
 function handleCheckboxChange(zone) {
   emit('update', zone)
 }

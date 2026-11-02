@@ -8,7 +8,6 @@
 </template>
 
 <script setup>
-    import { computed } from 'vue'
 
 // The variables are automatically available globally
 const version = __APP_VERSION__

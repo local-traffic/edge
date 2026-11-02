@@ -314,15 +314,6 @@ function getThumbnailUrl(detection) {
   return streamAPI.getDetectionThumbnailUrl(detection.index)
 }
 
-function getImageUrl(detection) {
-  if (!detection || detection.index === undefined) return ''
-  return streamAPI.getDetectionImageUrl(
-    detection.index,
-    showDetections.value,
-    showDetections.value ? detectionThreshold.value : null
-  )
-}
-
 function formatEventType(type) {
   if (!type) return ''
   return type.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase())

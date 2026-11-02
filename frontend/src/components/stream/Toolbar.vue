@@ -22,7 +22,7 @@
 import Panel from 'primevue/panel'
 import Button from 'primevue/button'
 
-const props = defineProps({
+defineProps({
   activeMode: {
     type: String,
     default: 'view',

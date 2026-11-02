@@ -81,7 +81,6 @@ import { useMetrics } from '../composables/useMetrics'
 import { useEvents } from '../composables/useEvents'
 import { streamAPI } from '../utils/api'
 import Message from 'primevue/message'
-import Card from 'primevue/card'
 import SidebarLayout from '../components/layout/SidebarLayout.vue'
 import SidebarPanel from '../components/layout/SidebarPanel.vue'
 import ZoneEditor from '../components/stream/ZoneEditor.vue'
@@ -98,14 +97,12 @@ import SaveClipButton from '../components/stream/SaveClipButton.vue'
 const {
   zones,
   selectedZone,
-  loading,
   error,
   editingZoneId,
   fetchZones,
   createZone,
   updateZone,
   deleteZone,
-  selectZone,
   startEditingZone,
   stopEditingZone,
   scheduleAutoSave

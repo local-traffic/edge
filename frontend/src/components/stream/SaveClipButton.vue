@@ -22,12 +22,10 @@ import Panel from 'primevue/panel'
 import Button from 'primevue/button'
 import Message from 'primevue/message'
 
-const loading = ref(true)
 const saving = ref(false)
 const message = ref(null)
 const messageType = ref('info')
 
-let pollInterval = null
 
 
 async function handleSave() {
