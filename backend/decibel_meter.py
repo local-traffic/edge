@@ -17,7 +17,10 @@ from typing import Optional, Iterator
 from collections import deque
 from abc import ABC, abstractmethod
 import threading
-import pyaudio
+try:
+    import pyaudio
+except ImportError:
+    pyaudio = None
 import time
 
 # Time Weighting Constants 
@@ -97,6 +100,8 @@ def process_audio(samples: np.ndarray, sos_filter: np.ndarray,
 
 def list_input_devices() -> list[AudioDeviceInfo]:
     """Return list of available audio input devices."""
+    if pyaudio is None:
+        return []
     p = pyaudio.PyAudio()
     devices = []
 
@@ -158,6 +163,8 @@ class DecibelMeter(DecibelMeterABC):
         self.time_window = time_window
         self.calibration_db = calibration_db
 
+        if pyaudio is None:
+            raise ValueError("pyaudio is not installed, noise measurement is disabled")
         self._chunk_size: int = 0
         self._pyaudio = pyaudio.PyAudio()
 

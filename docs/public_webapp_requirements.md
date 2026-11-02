@@ -4,7 +4,7 @@ Status: draft from discussion on 2026-10-21. Origin column: **user** = requested
 
 ## 1. Context
 
-Each Raspberry Pi already detects and tracks vehicles and pedestrians, measures speed and noise, and stores events in local SQLite or Postgres. The web app publishes these statistics on a public map and gives device owners and the operator an admin interface.
+Each Raspberry Pi already detects and tracks vehicles and pedestrians, measures speed and noise, and stores events in local SQLite. The web app publishes these statistics on a public map and gives device owners and the operator an admin interface.
 
 The product is sold to **owners**: people who buy a device, set it up and publish its results. The **operator** (the project author) manages all devices.
 
@@ -25,7 +25,7 @@ The product is sold to **owners**: people who buy a device, set it up and publis
 | Option | Cost (2026, verify before deciding) | Notes |
 |---|---|---|
 | Cloudflare Worker + D1 | free tier (100k requests/day, 100k rows written/day, 5 GB storage); paid from $5/mo | No server to maintain. Store one row per device per minute, or the write limit is hit quickly. |
-| Supabase (Postgres) | free 500 MB; Pro $25/mo | Includes authentication and database-level per-row access rules. Close to the existing `PostgresHandler`. |
+| Supabase (Postgres) | free 500 MB; Pro $25/mo | Includes authentication and database-level per-row access rules. |
 | Hetzner Cloud VPS (CX23: 2 vCPU, 4 GB RAM, 40 GB SSD, 20 TB traffic) | €3.99/mo + €0.50 IPv4 + 20% backups + VAT ≈ €6/mo | Full control. You maintain the OS, security and backups. Hourly billing, good network and API, servers in Germany and Finland. Prices rose about 33% in April 2026. |
 | Contabo Cloud VPS 10 (4 vCPU, 8 GB RAM, 75 GB NVMe, unlimited traffic at 200 Mbit/s) | about €4.50/mo + VAT; automatic backups cost extra | Most resources for the money. Full control, same maintenance as Hetzner. CPU is shared more heavily, support is slower, there's no hourly billing, and there may be a setup fee on short contracts. Prices rose about 22% in June 2026. |
 

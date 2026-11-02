@@ -90,8 +90,7 @@ same install as on the host and commits it as `local-traffic:test`. Host package
    ssh rpi 'docker rm -f local-traffic-test && sudo systemctl start local-traffic'
    ```
 
-The container runs `--privileged` with `/dev` mounted (camera, `/dev/hailo0`, sound) and without
-`POSTGRES_CONNECTION_STRING`, so test events stay out of the production database. It installs only `hailort` +
+The container runs `--privileged` with `/dev` mounted (camera, `/dev/hailo0`, sound). It installs only `hailort` +
 `python3-hailort`; the kernel driver comes from the host and the run script warns if their versions differ.
 pyinfra's `docker.*` operations cannot build images or pass devices, hence the connector and the run script.
 
