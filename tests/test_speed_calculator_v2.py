@@ -1,7 +1,6 @@
 
 import unittest
-import time
-from backend.speed_calculator import SpeedCalculator, SpeedMeasurement
+from backend.speed_calculator import SpeedCalculator
 
 def mock_transform(x, y, w, h):
     # Map 0-1 to 0-100 meters

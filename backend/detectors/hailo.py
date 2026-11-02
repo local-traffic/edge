@@ -60,7 +60,6 @@ def hailo_to_supervision(nms_output, threshold=0.5, img_width=1, img_height=1):
 
 class HailoDetector(BaseDetector):
     def __init__(self, hef_path="yolov8n.hef"):
-        import numpy as np
         try:
             from hailo_platform import (HEF, VDevice, HailoStreamInterface, InferVStreams,
                                         ConfigureParams, InputVStreamParams, OutputVStreamParams,

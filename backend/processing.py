@@ -288,7 +288,7 @@ def setup_pipeline(config: ProcessingConfig, video_source: BaseVideoSource):
     else:
         try:
             meter = DecibelMeter(device_index=config.audio_device_index)
-        except (ValueError, OSError) as e:
+        except (ValueError, OSError):
             meter = DummyDecibelMeter()
     noise_meter = ThreadedDecibelMeter(meter)
     noise_meter.start()

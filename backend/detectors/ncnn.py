@@ -96,7 +96,8 @@ class NCNNDetector(BaseDetector):
             # e.g. Input in0 0 1 in0
             for line in lines:
                 parts = line.strip().split()
-                if not parts: continue
+                if not parts:
+                    continue
                 if parts[0] == "Input":
                     # Format: Type Name InCount OutCount [InputBlobs] [OutputBlobs] [Params]
                     # For Input layer: Input Name 0 1 OutputBlobName
@@ -130,7 +131,6 @@ class NCNNDetector(BaseDetector):
         return input_names, output_names
 
     def predict(self, image, conf_threshold=0.3):
-        import numpy as np
         import ncnn
 
         # Target size (standard YOLO)

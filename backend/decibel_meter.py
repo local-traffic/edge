@@ -13,7 +13,7 @@ Usage:
 import numpy as np
 from scipy import signal
 from dataclasses import dataclass
-from typing import Optional, Iterator
+from typing import Optional
 from collections import deque
 from abc import ABC, abstractmethod
 import threading
@@ -260,7 +260,6 @@ class ThreadedDecibelMeter:
 
 def main():
     import argparse
-    import sys
 
     parser = argparse.ArgumentParser(description="A-weighted Decibel Meter")
     parser.add_argument('--list', '-l', action='store_true', help='List audio devices')
@@ -280,7 +279,7 @@ def main():
 
     import time
 
-    print(f"\nStarting dB meter (Ctrl+C to stop)...")
+    print("\nStarting dB meter (Ctrl+C to stop)...")
     print(f"{'dB(A)':>10} {'dB(Lin)':>10} {'Peak':>8}  Level")
     print("-" * 60)
 

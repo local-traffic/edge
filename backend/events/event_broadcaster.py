@@ -6,8 +6,7 @@ import json
 import threading
 import time
 from collections import deque
-from dataclasses import asdict
-from queue import Queue, Empty
+from queue import Empty, Full, Queue
 from typing import Generator
 
 from .event_manager import Event
@@ -42,7 +41,7 @@ class EventBroadcaster:
             for client_queue in self.clients:
                 try:
                     client_queue.put_nowait(event_dict)
-                except:
+                except Full:
                     dead_clients.append(client_queue)
 
             for dead in dead_clients:

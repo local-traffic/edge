@@ -33,10 +33,8 @@ Use Cases:
 
 import os
 import sys
-import json
 import requests
 from typing import Dict, Any
-from datetime import datetime
 from pyinfra import host
 from pyinfra.facts.systemd import SystemdStatus
 from pyinfra.facts.server import Command

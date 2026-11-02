@@ -3,8 +3,6 @@ Base detector class and utilities for all detector implementations.
 """
 
 from abc import ABC, abstractmethod
-import supervision as sv
-import numpy as np
 
 
 def translate_class_ids_to_coco(detections):

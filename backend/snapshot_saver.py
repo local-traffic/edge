@@ -10,8 +10,7 @@ import yaml
 import numpy as np
 import datetime
 import urllib.parse
-from typing import Optional, List, Dict, Any
-from dataclasses import asdict
+from typing import Optional, List, Dict
 
 from .events.event_manager import SpeedMeasurement
 

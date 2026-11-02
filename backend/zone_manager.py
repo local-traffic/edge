@@ -1,17 +1,12 @@
-import time
 import cv2
 import numpy as np
 import supervision as sv
-from typing import List, Tuple, Optional, Set, Dict
-from abc import ABC, abstractmethod
-from .coco_classes import COCO_CLASSES
+from typing import List, Tuple, Optional, Dict
 
 # Shapely imports for geometry operations
-from shapely.geometry import LineString, Polygon, Point
-from shapely.affinity import scale
 
 from .zones import ZoneWrapper, LineZoneWrapper, PolygonZoneWrapper
-from .events.event_manager import Event, EventManager, SpeedMeasurement
+from .events.event_manager import EventManager, SpeedMeasurement
 from .app_config import save_yaml_config
 
 
@@ -261,10 +256,6 @@ class ZoneManager:
         """Remove perspective transform calibration."""
         self.perspective_transform = {}
         self.save_config()
-
-    def getPerspectiveTransformation():
-        if not self.perspective_transform:
-            return None
 
     def transform_point_to_world(
         self,

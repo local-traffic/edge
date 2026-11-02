@@ -7,7 +7,7 @@ from .base import BaseDetector
 
 class RFDETRDetector(BaseDetector):
     def __init__(self):
-        from rfdetr import RFDETRBase, RFDETRNano
+        from rfdetr import RFDETRNano
         print("Loading RF-DETR model...")
         #self.model = RFDETRBase()
         self.model = RFDETRNano()

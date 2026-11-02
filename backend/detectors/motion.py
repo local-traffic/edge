@@ -22,8 +22,6 @@ class MotionDetector(BaseDetector):
 
     def predict(self, image, conf_threshold=0.3):
         import cv2
-        import numpy as np
-        import supervision as sv
 
         # Apply background subtraction
         fgMask = self.backSub.apply(image)
