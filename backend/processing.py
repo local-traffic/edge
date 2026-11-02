@@ -361,6 +361,7 @@ def setup_pipeline(config: ProcessingConfig, video_source: BaseVideoSource):
         "event_manager": event_manager,
         "event_broadcaster": event_broadcaster,
         "zone_count_report": zone_count_report,
+        "noise_meter": noise_meter,
         "db_handler": db_handler,
         "sqlite_handler": sqlite_handler,
         "zone_manager": zone_manager,
@@ -618,6 +619,7 @@ def run_processing_loop(
             ring_buffer=pipeline["ring_buffer"]
         )
         web_streamer.start()
+        pipeline["web_streamer"] = web_streamer
 
     print("Starting processing loop... Press 'q' to quit.")
 

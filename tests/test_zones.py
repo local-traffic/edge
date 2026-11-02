@@ -1,0 +1,104 @@
+import numpy as np
+import supervision as sv
+
+from backend.events.event_manager import SpeedMeasurement
+from backend.zones import LineZoneWrapper, PolygonZoneWrapper
+
+FRAME = np.zeros((100, 100, 3), dtype=np.uint8)
+CAR_CLASS_ID = 3
+PERSON_CLASS_ID = 1
+
+
+class QueuedEvents:
+    def __init__(self):
+        self.queued_events = []
+
+    def queue_event(self, event):
+        self.queued_events.append(event)
+
+
+class ZoneManagerWithoutTracks:
+    def get_speed_measurement(self, tracker_id, frame_width, frame_height):
+        return SpeedMeasurement()
+
+    def get_track_data(self, tracker_id):
+        return None
+
+
+def detection_at(center_x, center_y, tracker_id=7, class_id=CAR_CLASS_ID):
+    return sv.Detections(
+        xyxy=np.array([[center_x - 2, center_y - 2, center_x + 2, center_y + 2]], dtype=float),
+        class_id=np.array([class_id]),
+        confidence=np.array([0.9]),
+        tracker_id=np.array([tracker_id]),
+    )
+
+
+def new_vertical_line(trigger_classes=None):
+    line_zone = LineZoneWrapper("Main Crossing", (0.5, 0.0), (0.5, 1.0), trigger_classes=trigger_classes)
+    line_zone.zone_manager = ZoneManagerWithoutTracks()
+    return line_zone
+
+
+def move_through_zone(zone, center_xs, center_y=50, **detection_fields):
+    queued_events = QueuedEvents()
+    for center_x in center_xs:
+        zone.update(detection_at(center_x, center_y, **detection_fields), queued_events, original_frame=FRAME)
+    return queued_events.queued_events
+
+
+def test_right_to_left_crossing_is_in():
+    crossing_events = move_through_zone(new_vertical_line(), [70, 30])
+    assert [(event.event_type, event.direction) for event in crossing_events] == [("line_cross", "in")]
+
+
+def test_left_to_right_crossing_is_out():
+    crossing_events = move_through_zone(new_vertical_line(), [30, 70])
+    assert [event.direction for event in crossing_events] == ["out"]
+
+
+def test_large_jump_between_frames_is_still_counted():
+    crossing_events = move_through_zone(new_vertical_line(), [99, 1])
+    assert len(crossing_events) == 1
+
+
+def test_track_moving_back_and_forth_is_counted_once():
+    crossing_events = move_through_zone(new_vertical_line(), [30, 70, 30, 70])
+    assert len(crossing_events) == 1
+
+
+def test_movement_on_one_side_is_not_counted():
+    assert move_through_zone(new_vertical_line(), [10, 20, 30, 40]) == []
+
+
+def test_class_outside_trigger_classes_is_not_counted():
+    crossing_events = move_through_zone(new_vertical_line(["car"]), [30, 70], class_id=PERSON_CLASS_ID)
+    assert crossing_events == []
+
+
+def test_crossing_updates_line_counters():
+    line_zone = new_vertical_line()
+    move_through_zone(line_zone, [30, 70])
+    assert line_zone.counts == {"in": 0, "out": 1}
+
+
+def test_line_geometry_round_trips_through_to_dict():
+    line_zone = new_vertical_line()
+    assert line_zone.to_dict()["geometry"] == [[0.5, 0.0], [0.5, 1.0]]
+
+
+def new_left_half_polygon(trigger_classes=None):
+    polygon_zone = PolygonZoneWrapper(
+        "Road polygon", [(0.0, 0.0), (0.5, 0.0), (0.5, 1.0), (0.0, 1.0)], trigger_classes=trigger_classes
+    )
+    polygon_zone.zone_manager = ZoneManagerWithoutTracks()
+    return polygon_zone
+
+
+def test_entering_polygon_queues_one_zone_enter():
+    enter_events = move_through_zone(new_left_half_polygon(), [80, 40, 30, 20])
+    assert [event.event_type for event in enter_events] == ["zone_enter"]
+
+
+def test_polygon_ignores_classes_outside_trigger_classes():
+    assert move_through_zone(new_left_half_polygon(["car"]), [80, 40], class_id=PERSON_CLASS_ID) == []
