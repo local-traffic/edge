@@ -1,6 +1,8 @@
 APP_ROOT_DIR = "/opt/local-traffic"
 # Same path on the host and inside the docker test container; the container bind-mounts it
 APP_CODE_DIR = f"{APP_ROOT_DIR}/app"
+# run_tests.py tests here, so testing a branch never changes the code the service runs
+APP_TEST_CODE_DIR = f"{APP_ROOT_DIR}/test-app"
 APP_VENV_PATH = f"{APP_ROOT_DIR}/venv"
 APP_CONFIG_DIR = "/etc/local-traffic"
 APP_ENV_FILE_PATH = f"{APP_CONFIG_DIR}/env"

@@ -1,3 +1,4 @@
+import importlib.util
 import sys
 from pathlib import Path
 
@@ -6,6 +7,8 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 collect_ignore_glob = ["tests_technology/*"]
+if importlib.util.find_spec("playwright") is None:  # the Pi venv has no Playwright
+    collect_ignore_glob.append("ui/*")
 
 
 def pytest_addoption(parser):

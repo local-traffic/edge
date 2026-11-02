@@ -16,7 +16,7 @@ def build_vue_app():
     local.shell(f"cd {project_root}/frontend && npm install && npm run build")
 
 
-def sync_code():
+def sync_code(code_dir=APP_CODE_DIR):
     python.call(
         name="Build Vue app locally (once for all hosts)",
         function=build_vue_app,
@@ -25,14 +25,14 @@ def sync_code():
 
     # zones are edited on the device through the web UI, so they are only seeded, never overwritten
     files.rsync(
-        name=f"Sync code to {APP_CODE_DIR}",
+        name=f"Sync code to {code_dir}",
         src=f"{project_root}/",
-        dest=APP_CODE_DIR,
+        dest=code_dir,
         flags=["-azrP", *build_rsync_exclude_flags(), "--exclude='zones*.yaml'"],
     )
     files.rsync(
         name="Seed zone configs missing on the device",
         src=f"{project_root}/",
-        dest=APP_CODE_DIR,
+        dest=code_dir,
         flags=["-azP", "--ignore-existing", "--include='zones*.yaml'", "--exclude='*'"],
     )

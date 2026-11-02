@@ -1,5 +1,6 @@
 """
-Upload code + test videos to the rpi, run the whole pytest suite there with the host's detector, restore the app.
+Upload code + test videos to the rpi into a separate test dir (APP_TEST_CODE_DIR, the service code stays as it
+is), run the whole pytest suite there with the host's detector, restore the app.
 The service / test container is stopped during the run (it holds /dev/hailo0) and started again only if it was running.
 The pytest log lands in test_results/rpi_pytest.log on the PC; the run fails when tests fail.
 Usage: pyinfra pyinfra/inventory.py pyinfra/run_tests.py --limit rpi -y
@@ -15,7 +16,7 @@ from pyinfra.operations import files, pip, server
 
 sys.path.insert(0, os.path.dirname(__file__))
 
-from modules.deploy_args import APP_CODE_DIR, APP_VENV_PATH, SERVICE_NAME, TEST_CONTAINER_NAME
+from modules.deploy_args import APP_TEST_CODE_DIR, APP_VENV_PATH, SERVICE_NAME, TEST_CONTAINER_NAME
 from tasks.code_upload_tasks import project_root, sync_code
 from tasks.deploy_tasks import wait_for_metrics
 
@@ -44,7 +45,7 @@ def sync_test_videos():
     files.rsync(
         name="Sync test videos with their zone configs",
         src=f"{TEST_VIDEOS_DIR}/",
-        dest=f"{APP_CODE_DIR}/test_videos/",
+        dest=f"{APP_TEST_CODE_DIR}/test_videos/",
         flags=["-azP", *include_flags, "--exclude='*'"],
     )
 
@@ -70,7 +71,7 @@ def stop_hailo_users(was_service_running, was_container_running):
 
 def run_pytest(model_type, model_path):
     pytest_command = (
-        f"cd {APP_CODE_DIR} && {APP_VENV_PATH}/bin/python -m pytest -v -p no:cacheprovider"
+        f"cd {APP_TEST_CODE_DIR} && {APP_VENV_PATH}/bin/python -m pytest -v -p no:cacheprovider"
         f" --model_type {model_type} --model_path {model_path}"
     )
     # never fails here, so the app is restored before the exit code is checked
@@ -102,7 +103,7 @@ if host.name == TEST_HOST_NAME:
     was_service_running = is_service_running()
     was_container_running = is_test_container_running()
 
-    sync_code()
+    sync_code(APP_TEST_CODE_DIR)
     sync_test_videos()
     pip.packages(name="Install pytest into the venv", packages=["pytest"], virtualenv=APP_VENV_PATH)
 
