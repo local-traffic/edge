@@ -93,7 +93,7 @@ Single tests: `uv run pytest tests/test_zones.py -q`, pipeline with another dete
     Road polygon:
       zone_enter: {car: 3}
   ```
-- Videos are private (real street) and gitignored; only the yaml files are tracked.
+- `test_videos/` is gitignored completely (videos of a real street, zones, expected counts): local only.
 
 ### Running the app as an agent
 ```bash
