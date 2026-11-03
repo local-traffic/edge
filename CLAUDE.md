@@ -99,6 +99,8 @@ Single tests: `uv run pytest tests/test_zones.py -q`, pipeline with another dete
 ```bash
 uv run python scripts/count_video.py test_videos/cars_2.avi    # headless counts (+ comparison with expected)
 scripts/app.sh start [video] [model]    # app on http://localhost:9191 in test_results/app/, waits for the API
+APP_FPS_LIMIT=5 scripts/app.sh start test_videos/biker.avi   # slower replay, e.g. for counting by hand
+scripts/app.sh open /statistics         # open a page; start opens APP_PAGE (default /stream) only from a terminal
 curl -s http://localhost:9191/api/zones # inspect / change zones, threshold, stats via the Flask API
 scripts/app.sh logs | status | stop     # always stop when done
 uv run python main.py --source <video> --report_json out.json --max_frames 300   # JSON counts + events
