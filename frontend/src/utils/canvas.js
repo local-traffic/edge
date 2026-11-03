@@ -122,6 +122,75 @@ export function drawLine(ctx, points, color = '#00d4ff', lineWidth = 2) {
   ctx.restore()
 }
 
+// Mirrors the constants in backend/zones.py (there in BGR)
+const CROSSING_ARROW_COLORS = { in: '#1ed25f', out: '#f08219' }
+const ARROW_OUTLINE_COLOR = '#282828'
+const ARROW_LENGTH_RATIO = 0.1
+const MIN_ARROW_HALF_LENGTH = 12
+const MAX_ARROW_HALF_LENGTH = 35
+const IN_ARROW_POSITION_ALONG_LINE = 1 / 3
+const OUT_ARROW_POSITION_ALONG_LINE = 2 / 3
+const ARROW_LABEL_GAP = 6
+const ARROW_LABEL_HEIGHT = 14
+
+/**
+ * Draw the IN / OUT arrows a track must follow across the line p1 -> p2 to be counted.
+ * Must match backend/zones.py compute_crossing_arrows: "in" points along the normal (-dy, dx).
+ */
+export function drawCrossingArrows(ctx, p1, p2) {
+  const lineDx = p2.x - p1.x
+  const lineDy = p2.y - p1.y
+  const lineLength = Math.max(Math.hypot(lineDx, lineDy), 1)
+  const arrowHalfLength = Math.min(Math.max(lineLength * ARROW_LENGTH_RATIO, MIN_ARROW_HALF_LENGTH), MAX_ARROW_HALF_LENGTH)
+  const inArrowOffset = { x: -lineDy / lineLength * arrowHalfLength, y: lineDx / lineLength * arrowHalfLength }
+
+  ctx.save()
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+  ctx.globalAlpha = 0.9
+  ctx.font = `bold ${ARROW_LABEL_HEIGHT}px sans-serif`
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+
+  const arrowPlacements = [['in', IN_ARROW_POSITION_ALONG_LINE, 1], ['out', OUT_ARROW_POSITION_ALONG_LINE, -1]]
+  for (const [direction, positionAlongLine, directionSign] of arrowPlacements) {
+    const anchor = { x: p1.x + lineDx * positionAlongLine, y: p1.y + lineDy * positionAlongLine }
+    const tail = { x: anchor.x - directionSign * inArrowOffset.x, y: anchor.y - directionSign * inArrowOffset.y }
+    const head = { x: anchor.x + directionSign * inArrowOffset.x, y: anchor.y + directionSign * inArrowOffset.y }
+    const headAngle = Math.atan2(head.y - tail.y, head.x - tail.x)
+    const tipLength = arrowHalfLength * 0.7
+    const arrowPath = new Path2D()
+    arrowPath.moveTo(tail.x, tail.y)
+    arrowPath.lineTo(head.x, head.y)
+    for (const wingAngle of [headAngle + Math.PI * 0.8, headAngle - Math.PI * 0.8]) {
+      arrowPath.moveTo(head.x, head.y)
+      arrowPath.lineTo(head.x + Math.cos(wingAngle) * tipLength, head.y + Math.sin(wingAngle) * tipLength)
+    }
+
+    for (const [strokeColor, strokeWidth] of [[ARROW_OUTLINE_COLOR, 5], [CROSSING_ARROW_COLORS[direction], 2.5]]) {
+      ctx.strokeStyle = strokeColor
+      ctx.lineWidth = strokeWidth
+      ctx.stroke(arrowPath)
+    }
+
+    const label = direction.toUpperCase()
+    // label centre sits past the tip, far enough that the text box clears it in any arrow direction
+    const labelDistance = ARROW_LABEL_GAP +
+      Math.abs(Math.cos(headAngle)) * ctx.measureText(label).width / 2 +
+      Math.abs(Math.sin(headAngle)) * ARROW_LABEL_HEIGHT / 2
+    const labelPosition = {
+      x: head.x + Math.cos(headAngle) * labelDistance,
+      y: head.y + Math.sin(headAngle) * labelDistance
+    }
+    ctx.lineWidth = 4
+    ctx.strokeStyle = ARROW_OUTLINE_COLOR
+    ctx.strokeText(label, labelPosition.x, labelPosition.y)
+    ctx.fillStyle = CROSSING_ARROW_COLORS[direction]
+    ctx.fillText(label, labelPosition.x, labelPosition.y)
+  }
+  ctx.restore()
+}
+
 /**
  * Draw a polygon on canvas
  * @param {CanvasRenderingContext2D} ctx

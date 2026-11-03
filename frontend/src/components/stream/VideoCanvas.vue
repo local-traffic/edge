@@ -36,6 +36,7 @@ import { ref, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import {
   drawLine,
   drawPolygon,
+  drawCrossingArrows,
   drawHandle,
   clearCanvas
 } from '../../utils/canvas'
@@ -284,6 +285,9 @@ function redrawZones() {
         color: editingColor,
         lineWidth: 2
       })
+      if (points.length >= 2) {
+        drawCrossingArrows(ctx.value, normalizedToCanvas(points[0].x, points[0].y), normalizedToCanvas(points[1].x, points[1].y))
+      }
       drawHandlesLocal(points, props.selectedHandle)
     } else if (props.editMode === 'polygon' && points.length >= 2) {
       drawPolygonZoneLocal(points, {

@@ -20,6 +20,50 @@ def cross_product(a, b):
     """
     return a[0]*b[1] - a[1]*b[0]
 
+# Arrow geometry and colors are mirrored in frontend/src/utils/canvas.js drawCrossingArrows
+IN_ARROW_COLOR_BGR = (95, 210, 30)
+OUT_ARROW_COLOR_BGR = (25, 130, 240)
+ARROW_OUTLINE_COLOR_BGR = (40, 40, 40)
+ARROW_LENGTH_RATIO = 0.1
+MIN_ARROW_HALF_LENGTH = 12
+MAX_ARROW_HALF_LENGTH = 35
+IN_ARROW_POSITION_ALONG_LINE = 1 / 3
+OUT_ARROW_POSITION_ALONG_LINE = 2 / 3
+ARROW_LABEL_GAP = 6
+
+
+def compute_crossing_arrows(pt1, pt2):
+    """(tail, head) of the arrows a track must follow across the line pt1 -> pt2 to count as in / out."""
+    line_dx, line_dy = pt2[0] - pt1[0], pt2[1] - pt1[1]
+    line_length = max(np.hypot(line_dx, line_dy), 1.0)
+    arrow_half_length = float(np.clip(line_length * ARROW_LENGTH_RATIO, MIN_ARROW_HALF_LENGTH, MAX_ARROW_HALF_LENGTH))
+    in_arrow_offset_x = -line_dy / line_length * arrow_half_length
+    in_arrow_offset_y = line_dx / line_length * arrow_half_length
+
+    def arrow_across(position_along_line, direction_sign):
+        anchor_x = pt1[0] + line_dx * position_along_line
+        anchor_y = pt1[1] + line_dy * position_along_line
+        tail = (int(anchor_x - direction_sign * in_arrow_offset_x), int(anchor_y - direction_sign * in_arrow_offset_y))
+        head = (int(anchor_x + direction_sign * in_arrow_offset_x), int(anchor_y + direction_sign * in_arrow_offset_y))
+        return tail, head
+
+    return {"in": arrow_across(IN_ARROW_POSITION_ALONG_LINE, 1), "out": arrow_across(OUT_ARROW_POSITION_ALONG_LINE, -1)}
+
+
+def draw_labeled_arrow(frame, tail, head, color, label):
+    cv2.arrowedLine(frame, tail, head, ARROW_OUTLINE_COLOR_BGR, 5, cv2.LINE_AA, tipLength=0.35)
+    cv2.arrowedLine(frame, tail, head, color, 3, cv2.LINE_AA, tipLength=0.35)
+    (text_width, text_height), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.6, 2)
+    head_angle = np.arctan2(head[1] - tail[1], head[0] - tail[0])
+    # label centre sits past the tip, far enough that the text box clears it in any arrow direction
+    label_distance = ARROW_LABEL_GAP + abs(np.cos(head_angle)) * text_width / 2 + abs(np.sin(head_angle)) * text_height / 2
+    label_center_x = head[0] + np.cos(head_angle) * label_distance
+    label_center_y = head[1] + np.sin(head_angle) * label_distance
+    label_origin = (int(label_center_x - text_width / 2), int(label_center_y + text_height / 2))
+    cv2.putText(frame, label, label_origin, cv2.FONT_HERSHEY_SIMPLEX, 0.6, ARROW_OUTLINE_COLOR_BGR, 4, cv2.LINE_AA)
+    cv2.putText(frame, label, label_origin, cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2, cv2.LINE_AA)
+
+
 class ZoneWrapper(ABC):
     def __init__(
         self,
@@ -273,15 +317,12 @@ class LineZoneWrapper(ZoneWrapper):
         pt1 = (int(coords[0][0]), int(coords[0][1]))
         pt2 = (int(coords[1][0]), int(coords[1][1]))
 
-        # Draw the line
         cv2.line(frame, pt1, pt2, color=(0, 255, 255), thickness=2)
 
-        # Draw count text at midpoint
-        mid_x = int((pt1[0] + pt2[0]) / 2)
-        mid_y = int((pt1[1] + pt2[1]) / 2)
-        text = f"In: {self.counts['in']} Out: {self.counts['out']}"
-        cv2.putText(frame, text, (mid_x - 60, mid_y - 10),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 255), 2)
+        crossing_arrows = compute_crossing_arrows(pt1, pt2)
+        for direction, arrow_color in (("in", IN_ARROW_COLOR_BGR), ("out", OUT_ARROW_COLOR_BGR)):
+            tail, head = crossing_arrows[direction]
+            draw_labeled_arrow(frame, tail, head, arrow_color, f"{direction.upper()} {self.counts[direction]}")
         return frame
 
     def to_dict(self) -> dict:

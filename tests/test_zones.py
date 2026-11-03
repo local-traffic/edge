@@ -1,8 +1,9 @@
 import numpy as np
+import pytest
 import supervision as sv
 
 from backend.events.event_manager import SpeedMeasurement
-from backend.zones import LineZoneWrapper, PolygonZoneWrapper
+from backend.zones import LineZoneWrapper, PolygonZoneWrapper, compute_crossing_arrows
 
 FRAME = np.zeros((100, 100, 3), dtype=np.uint8)
 CAR_CLASS_ID = 3
@@ -80,6 +81,24 @@ def test_crossing_updates_line_counters():
     line_zone = new_vertical_line()
     move_through_zone(line_zone, [30, 70])
     assert line_zone.counts == {"in": 0, "out": 1}
+
+
+@pytest.mark.parametrize("line_start, line_end", [
+    ((0.5, 0.0), (0.5, 1.0)),
+    ((0.1, 0.3), (0.9, 0.6)),
+    ((0.8, 0.9), (0.2, 0.1)),
+], ids=["vertical", "slanted", "reversed"])
+@pytest.mark.parametrize("direction", ["in", "out"])
+def test_moving_along_drawn_arrow_counts_as_its_direction(line_start, line_end, direction):
+    pixel_start = (line_start[0] * 100, line_start[1] * 100)
+    pixel_end = (line_end[0] * 100, line_end[1] * 100)
+    tail, head = compute_crossing_arrows(pixel_start, pixel_end)[direction]
+    line_zone = LineZoneWrapper("Main Crossing", line_start, line_end)
+    line_zone.zone_manager = ZoneManagerWithoutTracks()
+    queued_events = QueuedEvents()
+    for center_x, center_y in (tail, head):
+        line_zone.update(detection_at(center_x, center_y), queued_events, original_frame=FRAME)
+    assert [event.direction for event in queued_events.queued_events] == [direction]
 
 
 def test_line_geometry_round_trips_through_to_dict():
