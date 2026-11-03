@@ -8,6 +8,7 @@ Supports both PC and Raspberry Pi platforms.
 import sys
 import argparse
 
+from backend.app_config import find_video_zone_config
 from backend.video_source import PiCameraVideoSource, OpenCVVideoSource
 from backend.processing import RPiConfig, add_common_args, run_processing_loop
 
@@ -91,6 +92,10 @@ def main():
             sys.exit(1)
 
         print(f"Video source opened: {args.source}")
+        if args.zone_config is None:
+            args.zone_config = find_video_zone_config(args.source)
+            if args.zone_config:
+                print(f"Zones of the video: {args.zone_config}")
 
     # Build config from args
     config = RPiConfig.from_args(args)

@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 import supervision as sv
 
+from backend.app_config import find_video_zone_config
 from backend.events.event_manager import SpeedMeasurement
 from backend.zones import LineZoneWrapper, PolygonZoneWrapper, compute_crossing_arrows
 
@@ -121,3 +122,13 @@ def test_entering_polygon_queues_one_zone_enter():
 
 def test_polygon_ignores_classes_outside_trigger_classes():
     assert move_through_zone(new_left_half_polygon(["car"]), [80, 40], class_id=PERSON_CLASS_ID) == []
+
+
+def test_video_zone_config_is_found_next_to_the_video(tmp_path):
+    (tmp_path / "cars_2.zones.yaml").write_text("zones: []\n")
+    assert find_video_zone_config(str(tmp_path / "cars_2.avi")) == str(tmp_path / "cars_2.zones.yaml")
+
+
+def test_source_without_zone_config_next_to_it_has_none(tmp_path):
+    assert find_video_zone_config(str(tmp_path / "biker.avi")) is None
+    assert find_video_zone_config("0") is None
