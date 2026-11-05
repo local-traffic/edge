@@ -1,5 +1,6 @@
 # Local Traffic
-Privacy first road traffic mesurement software running on Raspberry PI 5 with hailo accelerator.
+
+Privacy-first road traffic measurement software running on a Raspberry Pi 5 with the Hailo accelerator.
 
 - **Count traffic** on lines (with direction) and in polygon zones, per class: car, truck, bus, motorcycle, bicycle, person
 - **Measure speed** after a one-time camera perspective calibration
@@ -12,7 +13,7 @@ Privacy first road traffic mesurement software running on Raspberry PI 5 with ha
 **Future**
 * make public server where data can feed to
 * custom model for detection for night
-* trafic flow measurement
+* traffic flow measurement
 * custom detections
 * dangerous situation detections
 * save and store video up to -30s from the events if certain condition is met
