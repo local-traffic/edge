@@ -62,7 +62,7 @@ class EventVideoWriter:
                 for frame in pre_event_buffer:
                     self.queue.append(frame)
 
-    def _create_writer(self, filename_prefix):
+    def _create_writer(self, filename_prefix="event"):
         if self.writer is not None:
             return
 

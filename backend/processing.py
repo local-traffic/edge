@@ -353,7 +353,8 @@ def setup_pipeline(config: ProcessingConfig, video_source: BaseVideoSource):
         track_manager.speed_calculator = SpeedCalculator(zone_manager.transform_point_to_world)
 
     # Recording components
-    ring_buffer = VideoRingBuffer(buffer_duration=config.buffer_size)
+    ring_buffer = VideoRingBuffer(buffer_duration=config.buffer_size, fps=fps)
+    video_writer = EventVideoWriter(fps=fps, max_duration=config.max_recording_time)
     
     return {
         "detector": detector,
@@ -367,6 +368,7 @@ def setup_pipeline(config: ProcessingConfig, video_source: BaseVideoSource):
         "sqlite_handler": sqlite_handler,
         "zone_manager": zone_manager,
         "ring_buffer": ring_buffer,
+        "video_writer": video_writer,
         "fps": fps,
     }
 
@@ -599,7 +601,7 @@ def run_processing_loop(
     box_annotator = sv.BoxAnnotator()
     label_annotator = sv.LabelAnnotator()
 
-    video_writer = EventVideoWriter(max_duration=config.max_recording_time)
+    video_writer = pipeline["video_writer"]
 
 
     # Trigger classes based on model type
