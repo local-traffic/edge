@@ -17,5 +17,6 @@
 # Not packaged in Debian
 ultralytics
 boxmot
-supervision>=0.27.0,<0.31  # 0.31 removed sv.ByteTrack
+supervision>=0.27.0
+trackers>=2.6  # ByteTrackTracker (sv.ByteTrack was removed in supervision 0.31)
 rfdetr

@@ -11,6 +11,7 @@ import supervision as sv
 from dataclasses import dataclass, fields
 from typing import Optional
 from dotenv import load_dotenv
+from trackers import ByteTrackTracker
 
 from .video_source import BaseVideoSource
 from .detectors import new_detector
@@ -24,7 +25,7 @@ from .events.console_listener import ConsoleEventListener
 from .web_streamer import WebStreamer
 from .events.event_broadcaster import EventBroadcaster
 from .events.zone_count_report import ZoneCountReport
-from .tracker_utils import BoxmotTrackerWrapper, SupervisionTrackerWrapper
+from .tracker_utils import BoxmotTrackerWrapper, ByteTrackTrackerWrapper
 from .track_manager import TrackManager
 from .speed_calculator import SpeedCalculator
 from .decibel_meter import DecibelMeter, DummyDecibelMeter, ThreadedDecibelMeter
@@ -371,13 +372,17 @@ def setup_pipeline(config: ProcessingConfig, video_source: BaseVideoSource):
 
 def new_tracker(config, fps):
     if config.tracker_type == "bytetrack":
-        sv_tracker = sv.ByteTrack(
-            track_activation_threshold=config.track_thresh,
+        # values reproduce the former sv.ByteTrack: it split detections at track_thresh, started new tracks
+        # above track_thresh + 0.1, matched on IoU distance (1 - IoU) < match_thresh and confirmed at once
+        bytetrack_tracker = ByteTrackTracker(
             lost_track_buffer=config.track_buffer,
-            minimum_matching_threshold=config.match_thresh,
-            frame_rate=fps
+            frame_rate=fps,
+            track_activation_threshold=config.track_thresh + 0.1,
+            high_conf_det_threshold=config.track_thresh,
+            minimum_iou_threshold=1.0 - config.match_thresh,
+            minimum_consecutive_frames=1,
         )
-        tracker = SupervisionTrackerWrapper(sv_tracker)
+        tracker = ByteTrackTrackerWrapper(bytetrack_tracker)
     elif config.tracker_type == "ocsort":
         tracker = BoxmotTrackerWrapper(
             tracker_type="ocsort",

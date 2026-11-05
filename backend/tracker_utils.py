@@ -93,13 +93,16 @@ class BoxmotTrackerWrapper:
              return sv.Detections.empty()
 
 
-class SupervisionTrackerWrapper:
+class ByteTrackTrackerWrapper:
     """
-    Wrapper for Supervision trackers (like ByteTrack) to unify interface.
+    Wrapper for trackers.ByteTrackTracker. It returns every detection, unconfirmed ones with tracker_id -1;
+    only tracked detections may reach zones and events.
     """
     def __init__(self, tracker):
         self.tracker = tracker
-        
+
     def update_with_detections(self, detections: sv.Detections, frame=None) -> sv.Detections:
-        # Supervision trackers don't use frame
-        return self.tracker.update_with_detections(detections)
+        tracked_detections = self.tracker.update(detections)
+        if tracked_detections.tracker_id is None:
+            return tracked_detections
+        return tracked_detections[tracked_detections.tracker_id >= 0]
