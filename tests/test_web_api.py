@@ -1,3 +1,5 @@
+import time
+
 import numpy as np
 import pytest
 import supervision as sv
@@ -5,6 +7,7 @@ import yaml
 
 from backend.decibel_meter import DummyDecibelMeter, ThreadedDecibelMeter
 from backend.events.db_handler import SQLiteHandler
+from backend.events.event_broadcaster import EventBroadcaster
 from backend.events.event_manager import EventManager
 from backend.processing import FrameTimingMetrics, PCConfig
 from backend.snapshot_saver import save_snapshot_with_metadata
@@ -241,3 +244,19 @@ def test_metrics_are_averaged_after_frames(zone_config_path):
     web_streamer.update_metrics(FrameTimingMetrics(inference_ms=20.0))
 
     assert api_client.get("/metrics").get_json()["inference_ms"] == 15.0
+
+
+def test_event_stream_sends_first_chunk_before_any_event(zone_config_path):
+    web_streamer = new_web_streamer(zone_config_path)
+    web_streamer.event_broadcaster = EventBroadcaster()
+    api_client = web_streamer._create_app().test_client()
+
+    request_start_time = time.monotonic()
+    stream_response = api_client.get("/api/events/stream", buffered=False)
+    first_chunk = next(stream_response.response)
+    seconds_to_first_chunk = time.monotonic() - request_start_time
+    stream_response.close()
+
+    assert stream_response.mimetype == "text/event-stream"
+    assert first_chunk.startswith(b":")
+    assert seconds_to_first_chunk < 2

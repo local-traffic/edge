@@ -43,3 +43,11 @@ def test_save_clip_saves_the_ring_buffer(app_url, page_with_console_errors):
     page.get_by_role("button", name="Save Clip").click()
 
     expect(page.get_by_text("Saved").first).to_be_visible(timeout=15000)
+
+
+def test_live_view_event_feed_is_connected(app_url, page_with_console_errors):
+    page, _ = page_with_console_errors
+
+    page.goto(app_url + "/stream")
+
+    expect(page.get_by_text("Live", exact=True)).to_be_visible(timeout=5000)

@@ -71,6 +71,8 @@ class EventBroadcaster:
     def generate_sse_stream(self, client_queue: Queue) -> Generator[str, None, None]:
         """Generate SSE stream for a client."""
         try:
+            # the HTTP headers go out with the first chunk; without it EventSource.onopen waits for an event
+            yield ": connected\n\n"
             while True:
                 try:
                     event_dict = client_queue.get(timeout=30)
