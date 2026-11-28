@@ -48,7 +48,7 @@ python-preference = "system"
 
 [tool.ruff]
 line-length = 120
-extend-exclude = ["tests/tests_technology", "frontend", "recordings", "test_videos"]
+extend-exclude = ["tests/tests_technology", "frontend", "recordings", "test_videos", "server"]
 
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F"]

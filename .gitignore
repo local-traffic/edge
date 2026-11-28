@@ -16,3 +16,4 @@ zones_rpi_*.yaml
 plan/
 .vscode/
 .coverage
+server/
