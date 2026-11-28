@@ -11,6 +11,8 @@ test_results/
 *.hef
 *.jpg
 traffic_stats.db
+server_link.yaml
+device_token
 pyinfra/inventory.py
 zones_rpi_*.yaml
 plan/

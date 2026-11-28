@@ -18,9 +18,8 @@ links:
 - to: CODE-16
   type: verifies
 sources:
-- code:repo:tests/test_report_sender.py#test_window_without_fresh_frames_is_not_reported
-- code:repo:tests/test_report_sender.py#test_buckets_wait_while_the_server_is_unreachable
-- code:repo:tests/test_report_sender.py#test_revoked_device_stops_sending_and_keeps_its_buckets
-- code:repo:tests/test_report_sender.py#test_zone_set_is_sent_first_then_a_snapshot
+- code:repo:tests/test_report_sender.py#test_closed_window_is_sent_with_its_counts_and_zone_set
+- code:repo:tests/test_report_sender.py#test_send_offset_is_stable_and_spread_over_the_whole_interval
+- code:repo:tests/test_report_sender.py#test_undelivered_bucket_is_dropped_after_the_retry_time
+- code:repo:tests/test_report_sender.py#test_revoked_device_stops_sending_and_keeps_its_queue
 ---
-

@@ -40,10 +40,9 @@ links:
   type: verifies
 sources:
 - code:server:tests/reporting/test_pairing.py
-- code:server:tests/reporting/test_signed_requests.py
+- code:server:tests/reporting/test_device_requests.py
 - code:server:tests/reporting/test_zone_sets.py
 - code:server:tests/reporting/test_buckets.py
 - code:server:tests/reporting/test_snapshots.py
 - code:server:tests/reporting/test_contract_fixtures.py
 ---
-

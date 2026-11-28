@@ -43,6 +43,7 @@ def run_main_headless(args, video_path, run_dir):
         "--audio_device", "-1",
         "--max_frames", str(args.max_frames),
         "--report_json", str(run_dir / "report.json"),
+        "--no_server_reporting",
     ]
     with open(run_dir / "run.log", "w") as run_log:
         subprocess.run(main_command, cwd=run_dir, stdout=run_log, stderr=subprocess.STDOUT, check=True,

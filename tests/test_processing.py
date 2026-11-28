@@ -65,3 +65,36 @@ def test_event_video_writer_writes_pre_event_frames_at_its_fps(tmp_path):
     clip_capture = cv2.VideoCapture(str(clip_path))
     assert clip_capture.get(cv2.CAP_PROP_FPS) == PI_CAMERA_FPS
     assert int(clip_capture.get(cv2.CAP_PROP_FRAME_COUNT)) == 30
+
+
+def build_pipeline(tmp_path, monkeypatch, **config_fields):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("POSTGRES_CONNECTION_STRING", raising=False)
+    monkeypatch.setattr("backend.processing.load_dotenv", lambda: None)
+    (tmp_path / "zones.yaml").write_text(yaml.safe_dump({"zones": []}))
+    pipeline_config = PCConfig(
+        model_type="motion", zone_config=str(tmp_path / "zones.yaml"), audio_device_index=-1, **config_fields
+    )
+    return setup_pipeline(pipeline_config, FifteenFpsCamera())
+
+
+def stop_pipeline_threads(pipeline):
+    pipeline["sqlite_handler"].stop()
+    pipeline["video_writer"].stop()
+    if pipeline.get("server_report_sender"):
+        pipeline["server_report_sender"].stop()
+
+
+def test_server_reporting_keeps_its_link_next_to_the_zone_config(tmp_path, monkeypatch):
+    pipeline = build_pipeline(tmp_path, monkeypatch)
+
+    assert pipeline["server_link"].state_path == tmp_path / "server_link.yaml"
+    assert pipeline["server_report_sender"].bucket_accumulator in pipeline["event_manager"].listeners
+    stop_pipeline_threads(pipeline)
+
+
+def test_server_reporting_can_be_switched_off(tmp_path, monkeypatch):
+    pipeline = build_pipeline(tmp_path, monkeypatch, server_reporting=False)
+
+    assert pipeline["server_report_sender"] is None
+    stop_pipeline_threads(pipeline)

@@ -50,6 +50,7 @@ def run_video_through_pipeline(video_name, model_type, model_path, work_dir):
         audio_device_index=-1,
         zone_config=str(work_dir / "zones.yaml"),
         report_json=str(work_dir / "report.json"),
+        server_reporting=False,
     )
     with pytest.MonkeyPatch.context() as monkeypatch:
         monkeypatch.chdir(work_dir)

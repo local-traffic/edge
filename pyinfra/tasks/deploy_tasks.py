@@ -39,6 +39,7 @@ SYSTEM_PYTHON_PACKAGES = [
     "python3-pandas",
     "python3-sklearn",
     "python3-requests",
+    "python3-cryptography",
     "python3-pil",
     "python3-loguru",
     "python3-git",

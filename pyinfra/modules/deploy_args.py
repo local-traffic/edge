@@ -26,6 +26,9 @@ CODE_EXCLUDE_PATTERNS = [
     "*.pt",
     "*.mp4",
     "traffic_stats.db",
+    # the pairing of the machine the code is uploaded from must never replace the device's own
+    "server_link.yaml",
+    "device_token",
 ]
 
 

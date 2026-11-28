@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 from .event_manager import Event
 
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 POSTGRES_MIGRATIONS = {
     2: [
@@ -54,7 +54,12 @@ SQLITE_MIGRATIONS = {
     ],
     4: [
         "ALTER TABLE traffic_events ADD COLUMN noise_db_a REAL",
-    ]
+    ],
+    # the old send queue of server reporting; buckets are now kept in memory
+    5: [
+        "DROP TABLE IF EXISTS server_buckets",
+        "DROP TABLE IF EXISTS server_zone_sets",
+    ],
 }
 
 

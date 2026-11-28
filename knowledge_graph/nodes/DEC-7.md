@@ -5,15 +5,10 @@ title: A key per device and signed HTTPS reports, not database access
 attributes:
   author: llm
   review: pending
-  status: approved
+  status: obsolete
   component:
   - server_reporting
   - server_api
-links:
-- to: SD-14
-  type: decides
-- to: SR-61
-  type: decides
 ---
 Outsiders can't report, there are no shared secrets, and the server stores the raw signed bodies so
 stored data can be re-verified later. Each pairing creates a fresh Ed25519 key on the Pi; the private
@@ -23,3 +18,5 @@ Rejected: the existing `PostgresHandler` writing to a remote database, because e
 the database credentials; API tokens (can't be re-verified, stealable from logs); Pis pushing data into
 the GitLab repository (every push starts a Pages build, CI minutes run out, the repository keeps
 growing).
+
+Replaced by [[DEC-25]] (2026-11-28): bearer tokens instead of signatures.

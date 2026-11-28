@@ -1,7 +1,7 @@
 ---
 id: CODE-16
 layer: code
-title: ServerReportSender, observation log, count buckets, report store
+title: TrafficBucketAccumulator and ServerReportSender
 attributes:
   author: llm
   review: pending
@@ -12,10 +12,8 @@ links:
 - to: SD-15
   type: implements
 sources:
+- code:repo:backend/server_report/bucket_accumulator.py#TrafficBucketAccumulator
+- code:repo:backend/server_report/bucket_accumulator.py#WindowTally
 - code:repo:backend/server_report/report_sender.py#ServerReportSender
-- code:repo:backend/server_report/observation_log.py#ZoneObservationLog
-- code:repo:backend/server_report/count_buckets.py#build_count_buckets
-- code:repo:backend/server_report/report_store.py#ReportStore
-- code:repo:backend/server_report/camera_feed.py#CameraFeedState
+- code:repo:backend/server_report/report_sender.py#send_offset_s
 ---
-

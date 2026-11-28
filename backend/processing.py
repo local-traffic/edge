@@ -9,6 +9,7 @@ import cv2
 import numpy as np
 import supervision as sv
 from dataclasses import dataclass, fields
+from pathlib import Path
 from typing import Optional
 from dotenv import load_dotenv
 from trackers import ByteTrackTracker
@@ -30,6 +31,9 @@ from .track_manager import TrackManager
 from .speed_calculator import SpeedCalculator
 from .decibel_meter import DecibelMeter, DummyDecibelMeter, ThreadedDecibelMeter
 from .app_config import load_yaml_config
+from .server_report.bucket_accumulator import TrafficBucketAccumulator
+from .server_report.report_sender import DEFAULT_RETRY_HOURS, DEFAULT_SEND_INTERVAL_S, ServerReportSender
+from .server_report.server_link import ServerLink
 
 
 class Timer:
@@ -113,6 +117,11 @@ class ProcessingConfig:
     # Headless runs
     report_json: Optional[str] = None
     max_frames: int = 0  # 0 = until the stream ends
+
+    # Reporting to a localtraffic.live server (does nothing until the device is paired)
+    server_reporting: bool = True
+    report_send_interval_s: int = DEFAULT_SEND_INTERVAL_S
+    report_retry_hours: float = DEFAULT_RETRY_HOURS
 
     # Audio noise meter
     audio_device_index: Optional[int] = None
@@ -256,6 +265,18 @@ def add_common_args(parser, defaults: ProcessingConfig):
         "--max_frames", type=int, default=defaults.max_frames,
         help="Stop after this many frames (0 = until the stream ends)"
     )
+    parser.add_argument(
+        "--no_server_reporting", dest="server_reporting", action="store_false", default=defaults.server_reporting,
+        help="Never report counts to a localtraffic.live server, even when paired (tests, headless counting)"
+    )
+    parser.add_argument(
+        "--report_send_interval_s", type=int, default=defaults.report_send_interval_s,
+        help="Seconds between sends to the server; each device sends at its own moment within the interval"
+    )
+    parser.add_argument(
+        "--report_retry_hours", type=float, default=defaults.report_retry_hours,
+        help="Hours an undelivered count bucket is retried before it is dropped"
+    )
 
     return parser
 
@@ -355,7 +376,9 @@ def setup_pipeline(config: ProcessingConfig, video_source: BaseVideoSource):
     # Recording components
     ring_buffer = VideoRingBuffer(buffer_duration=config.buffer_size, fps=fps)
     video_writer = EventVideoWriter(fps=fps, max_duration=config.max_recording_time)
-    
+
+    server_link, server_report_sender = setup_server_reporting(config, config_path, event_manager, zone_manager)
+
     return {
         "detector": detector,
         "tracker": tracker,
@@ -370,7 +393,21 @@ def setup_pipeline(config: ProcessingConfig, video_source: BaseVideoSource):
         "ring_buffer": ring_buffer,
         "video_writer": video_writer,
         "fps": fps,
+        "server_link": server_link,
+        "server_report_sender": server_report_sender,
     }
+
+
+def setup_server_reporting(config, config_path, event_manager, zone_manager):
+    """The server link lives next to the zone config, so headless runs in their own dir never report."""
+    if not config.server_reporting:
+        return None, None
+    server_link = ServerLink(Path(config_path).resolve().parent)
+    bucket_accumulator = TrafficBucketAccumulator(zone_manager)
+    event_manager.add_listener(bucket_accumulator)
+    return server_link, ServerReportSender(
+        server_link, bucket_accumulator, config.report_send_interval_s, config.report_retry_hours
+    )
 
 def new_tracker(config, fps):
     if config.tracker_type == "bytetrack":
@@ -590,6 +627,8 @@ def run_processing_loop(
         return
 
     pipeline = setup_pipeline(config, video_source)
+    if pipeline["server_report_sender"]:
+        pipeline["server_report_sender"].start()
 
     # Motion detectors
     # Two separate instances: one for visualization (short history), one for recording trigger (longer history)
@@ -654,6 +693,8 @@ def run_processing_loop(
                     break
 
             processed_frame_count += 1
+            if pipeline["server_report_sender"]:
+                pipeline["server_report_sender"].bucket_accumulator.record_frame_read(frame, time.time())
             try:
                 annotated_frame, metrics = process_frame(
                     frame, config, pipeline, trace_annotator,
@@ -685,6 +726,8 @@ def run_processing_loop(
             )
             pipeline["zone_count_report"].write_json(config.report_json, run_summary)
             print(f"Wrote zone count report to {config.report_json}")
+        if pipeline.get("server_report_sender"):
+            pipeline["server_report_sender"].stop()
         if pipeline.get("noise_meter"):
             try:
                 pipeline["noise_meter"].stop()

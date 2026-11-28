@@ -1,7 +1,7 @@
 ---
 id: TEST-12
 layer: test
-title: Count bucket, observation log and report store tests
+title: Bucket accumulator tests
 attributes:
   author: llm
   review: pending
@@ -16,8 +16,8 @@ links:
 - to: CODE-16
   type: verifies
 sources:
-- code:repo:tests/test_server_report.py#test_bucket_sums_crossings_per_direction_and_class
-- code:repo:tests/test_server_report.py#test_samples_with_a_stale_frame_add_nothing
-- code:repo:tests/test_server_report.py#test_sent_buckets_older_than_a_week_are_deleted
+- code:repo:tests/test_server_report.py#test_bucket_sums_crossings_per_direction_and_class_of_its_window
+- code:repo:tests/test_server_report.py#test_event_arriving_after_its_window_closed_is_counted_as_late
+- code:repo:tests/test_server_report.py#test_observed_seconds_count_each_second_with_a_frame_once
+- code:repo:tests/test_server_report.py#test_rename_mid_window_gives_two_partial_buckets_with_their_zone_sets
 ---
-
