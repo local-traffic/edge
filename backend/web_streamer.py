@@ -326,6 +326,9 @@ class WebStreamer:
             existing = [z for z in self.zone_manager.zones if z.name == name]
             if not existing:
                 return jsonify({"error": "Zone not found"}), 404
+            new_name = zone_config.get("name", name)
+            if new_name != name and any(z.name == new_name for z in self.zone_manager.zones):
+                return jsonify({"error": "Zone with this name already exists"}), 409
 
             self.zone_manager.update_zone(name, zone_config)
             return jsonify({"success": True, "zone": zone_config})

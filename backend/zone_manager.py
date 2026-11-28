@@ -66,6 +66,9 @@ class ZoneManager:
 
     def add_zone(self, zone_cfg, save=True):
         name = zone_cfg['name']
+        if any(zone.name == name for zone in self.zones):
+            print(f"Warning: Zone name '{name}' is used twice; zones are identified by name. Skipping.")
+            return
         z_type = zone_cfg['type']
         coords = zone_cfg.get('geometry')
         trigger_classes = zone_cfg.get('trigger_classes')

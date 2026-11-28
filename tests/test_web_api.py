@@ -78,6 +78,23 @@ def test_update_unknown_zone_is_not_found(api_client):
     assert api_client.put("/api/zones/Unknown", json=MAIN_CROSSING_ZONE).status_code == 404
 
 
+def test_rename_to_an_existing_zone_name_is_conflict(api_client, zone_config_path):
+    api_client.post("/api/zones", json=ROAD_POLYGON_ZONE)
+
+    rename_response = api_client.put("/api/zones/Road polygon", json=ROAD_POLYGON_ZONE | {"name": "Main Crossing"})
+
+    assert rename_response.status_code == 409
+    assert saved_zone_names(zone_config_path) == ["Main Crossing", "Road polygon"]
+
+
+def test_duplicate_zone_name_in_the_config_file_is_skipped(zone_config_path):
+    zone_config_path.write_text(yaml.safe_dump({"zones": [MAIN_CROSSING_ZONE, MAIN_CROSSING_ZONE | {"type": "line"}]}))
+
+    zones = new_web_streamer(zone_config_path)._create_app().test_client().get("/api/zones").get_json()["zones"]
+
+    assert [zone["name"] for zone in zones] == ["Main Crossing"]
+
+
 def test_delete_zone_removes_it_from_the_config_file(api_client, zone_config_path):
     assert api_client.delete("/api/zones/Main Crossing").status_code == 200
     assert saved_zone_names(zone_config_path) == []
