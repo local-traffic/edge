@@ -17,3 +17,6 @@ plan/
 .vscode/
 .coverage
 server/
+
+# Whylight tool clone (own repository, see knowledge_graph/AGENTS.md)
+tools/

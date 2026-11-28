@@ -7,6 +7,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 Real-time vehicle traffic detection system using YOLO/RF-DETR models with support for both PC (receiving video stream) and Raspberry Pi (direct camera capture). The system tracks vehicles, detects zone crossings, records events, and stores statistics in PostgreSQL and other backends.
 Project has pyinfra deployment scripts
 
+Knowledge graph of this project: see knowledge_graph/AGENTS.md (run: uv run --project tools/whylight wl outline).
+
 
 ## 2. Naming Conventions (STRICT)
 **Core Rule:** Variable and class names must be **domain-specific**, not structural. You are forbidden from using generic architectural nouns on their own.

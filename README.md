@@ -124,6 +124,15 @@ Events are written to SQLite (`traffic_stats.db`).
 
 Runs on Raspberry Pi 4 or 5 with Raspberry Pi OS Trixie (64-bit) and a Pi Camera. A Raspberry Pi 5 with the AI Kit / AI HAT+ (Hailo-8L) gives real-time detection.
 
+### WiFi
+
+```bash
+nmcli dev wifi list                              # available networks
+sudo nmcli --ask dev wifi connect "Wifi SSID"    # asks for the password
+```
+
+The network is saved and reconnects after a reboot.
+
 ### Automated install (recommended)
 
 The [pyinfra scripts](pyinfra/README.md) install system packages, the venv, the systemd service and the code from your PC:

@@ -1,0 +1,144 @@
+name: Local Traffic (edge and server)
+code_roots:
+  repo: ..
+  # the server repository, cloned into edge/server (gitignored)
+  server: ../server
+documents_dir: documents
+untraced_statuses:
+- obsolete
+- deferred
+- rejected
+layers:
+- id: user_requirement
+  label: User requirement
+  prefix: UR
+  color: '#2563eb'
+  description: What users or the operator need, in their words. No technology.
+  attributes: [status, component, author, review]
+  attribute_values:
+    component: [device, website, development]
+- id: system_requirement
+  label: System requirement
+  prefix: SR
+  color: '#7c3aed'
+  description: Testable behaviour of the system that serves a user requirement.
+  attributes: [status, priority, component, author, review]
+- id: design
+  label: Design
+  prefix: SD
+  color: '#059669'
+  description: How a component meets system requirements (module, protocol, data structure,
+    thread).
+  attributes: [status, component, author, review]
+- id: decision
+  label: Decision
+  prefix: DEC
+  color: '#0891b2'
+  description: A design decision with the rejected alternatives and the reason.
+  attributes: [status, component, author, review]
+- id: code
+  label: Code
+  prefix: CODE
+  color: '#d97706'
+  description: A module, class or function; sources point at code:<root>:<path>#Symbol.
+  attributes: [status, component, author, review]
+- id: test
+  label: Test
+  prefix: TEST
+  color: '#dc2626'
+  description: Automated tests that verify a requirement or design; sources point
+    at the test functions.
+  attributes: [status, component, author, review]
+- id: document
+  label: Document
+  prefix: DOC
+  color: '#64748b'
+  description: A section of a specification or PDF; sources point at pdf:<file>#page=N.
+  attributes: [status, component, author, review]
+link_types:
+- id: refines
+  from:
+  - system_requirement
+  to:
+  - user_requirement
+  - system_requirement
+  description: the system requirement makes the user requirement concrete
+- id: satisfies
+  from:
+  - design
+  to:
+  - system_requirement
+  description: the design meets the system requirement
+- id: decides
+  from:
+  - decision
+  to:
+  - design
+  - system_requirement
+  description: the decision shaped this design or requirement
+- id: implements
+  from:
+  - code
+  to:
+  - design
+  - system_requirement
+  description: the code realises the design
+- id: verifies
+  from:
+  - test
+  to:
+  - system_requirement
+  - design
+  - code
+  description: the test checks the requirement, design or code
+- id: documented_in
+  from: '*'
+  to:
+  - document
+  description: further detail lives in this document section
+- id: depends_on
+  from: '*'
+  to: '*'
+  description: needs the other node to work
+- id: conflicts_with
+  from: '*'
+  to: '*'
+  description: the two cannot both hold; resolve with a decision
+attributes:
+  status:
+  - proposed
+  - draft
+  - approved
+  - implemented
+  - verified
+  - deferred
+  - obsolete
+  - rejected
+  priority:
+  - must
+  - should
+  - could
+  author:
+  - user
+  - llm
+  review:
+  - pending
+  - accepted
+  component:
+    values: [detection, tracking, zones, events, speed, noise, storage, recording, web_ui, server_reporting,
+      remote_access, deployment, test_harness, camera, monitoring, development, model_training,
+      edge_server_interface, server_api, website, accounts, operator_admin, server_operations]
+    multiple: true
+traceability:
+- layer: user_requirement
+  needs: refines
+  from: system_requirement
+- layer: system_requirement
+  needs: satisfies
+  from: design
+- layer: system_requirement
+  needs: verifies
+  from: test
+- layer: design
+  needs: implements
+  from: code
