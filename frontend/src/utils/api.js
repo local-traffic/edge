@@ -116,7 +116,15 @@ export const streamAPI = {
   // Noise measurement
   getNoiseDevices: () => api.get('/api/noise/devices'),
   getNoiseLevel: (n = 50) => api.get('/api/noise/level', { params: { n } }),
-  setNoiseDevice: (deviceIndex) => api.post('/api/noise/device', { device_index: deviceIndex })
+  setNoiseDevice: (deviceIndex) => api.post('/api/noise/device', { device_index: deviceIndex }),
+
+  // Server pairing and Tailscale (pairing and tailscale up wait on the network)
+  getServerLink: () => api.get('/api/server_link'),
+  pairWithServer: (pairingLink) => api.post('/api/server_link', { pairing_link: pairingLink }, { timeout: 30000 }),
+  unpairFromServer: () => api.delete('/api/server_link', { timeout: 30000 }),
+  getTailscaleStatus: () => api.get('/api/tailscale'),
+  connectTailscale: (authKey) => api.post('/api/tailscale', { auth_key: authKey }, { timeout: 70000 }),
+  disconnectTailscale: () => api.delete('/api/tailscale', { timeout: 30000 })
 }
 
 export default api

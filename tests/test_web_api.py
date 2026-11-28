@@ -277,3 +277,75 @@ def test_event_stream_sends_first_chunk_before_any_event(zone_config_path):
     assert stream_response.mimetype == "text/event-stream"
     assert first_chunk.startswith(b":")
     assert seconds_to_first_chunk < 2
+
+
+@pytest.fixture
+def fake_report_server():
+    from fake_report_server import FakeReportServer
+
+    return FakeReportServer()
+
+
+@pytest.fixture
+def server_api_client(zone_config_path, tmp_path, fake_report_server):
+    from backend.server_report.bucket_accumulator import TrafficBucketAccumulator
+    from backend.server_report.report_sender import ServerReportSender
+    from backend.server_report.server_link import ServerLink
+
+    server_link = ServerLink(tmp_path, http_session=fake_report_server.session())
+    sender = ServerReportSender(server_link, TrafficBucketAccumulator(None))
+    return new_web_streamer(zone_config_path, server_report_sender=sender)._create_app().test_client()
+
+
+def test_server_link_status_before_pairing(server_api_client):
+    link_status = server_api_client.get("/api/server_link").get_json()
+
+    assert link_status["is_reporting_enabled"] is True
+    assert link_status["status"] == "not_paired"
+
+
+def test_server_link_status_when_reporting_is_off(api_client):
+    assert api_client.get("/api/server_link").get_json() == {"is_reporting_enabled": False}
+
+
+def test_pairing_through_the_api_shows_owner_and_device(server_api_client, fake_report_server):
+    pair_response = server_api_client.post(
+        "/api/server_link", json={"pairing_link": "https://localtraffic.test/pair/K7M4-Q2XP"}
+    )
+
+    assert pair_response.status_code == 200
+    link_status = server_api_client.get("/api/server_link").get_json()
+    assert (link_status["status"], link_status["owner_name"], link_status["device_name"]) == ("active", "Jana N.", "Window")
+    assert (link_status["queued_buckets"], link_status["late_event_count"]) == (0, 0)
+
+
+def test_failed_pairing_answers_the_server_message(server_api_client, fake_report_server):
+    fake_report_server.answer_next("pair", 404, {"error": "unknown_code", "message": "pairing code not found"})
+
+    pair_response = server_api_client.post(
+        "/api/server_link", json={"pairing_link": "https://localtraffic.test/pair/K7M4-Q2XP"}
+    )
+
+    assert pair_response.status_code == 400
+    assert pair_response.get_json()["error"] == "pairing code not found"
+
+
+def test_pairing_without_a_link_is_bad_request(server_api_client):
+    assert server_api_client.post("/api/server_link", json={}).status_code == 400
+
+
+def test_pairing_twice_is_conflict(server_api_client):
+    server_api_client.post("/api/server_link", json={"pairing_link": "https://localtraffic.test/pair/K7M4-Q2XP"})
+
+    second_pair = server_api_client.post("/api/server_link", json={"pairing_link": "https://localtraffic.test/pair/X"})
+
+    assert second_pair.status_code == 409
+
+
+def test_unpairing_through_the_api(server_api_client, fake_report_server):
+    server_api_client.post("/api/server_link", json={"pairing_link": "https://localtraffic.test/pair/K7M4-Q2XP"})
+
+    assert server_api_client.delete("/api/server_link").status_code == 200
+
+    assert server_api_client.get("/api/server_link").get_json()["status"] == "not_paired"
+    assert fake_report_server.reports_to("unpair")

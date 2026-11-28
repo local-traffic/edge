@@ -53,6 +53,11 @@ const model = ref([
                 label: 'Noise Measurement',
                 icon: 'pi pi-fw pi-microphone',
                 to: '/noise'
+            },
+            {
+                label: 'Server & Remote Access',
+                icon: 'pi pi-fw pi-cloud-upload',
+                to: '/server'
             }
         ]
 

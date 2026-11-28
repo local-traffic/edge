@@ -662,7 +662,8 @@ def run_processing_loop(
             snapshot_dir=snapshot_dir if os.path.isdir(snapshot_dir) else None,
             stats_handler=pipeline["sqlite_handler"],
             event_broadcaster=pipeline["event_broadcaster"],
-            ring_buffer=pipeline["ring_buffer"]
+            ring_buffer=pipeline["ring_buffer"],
+            server_report_sender=pipeline["server_report_sender"],
         )
         web_streamer.start()
         pipeline["web_streamer"] = web_streamer

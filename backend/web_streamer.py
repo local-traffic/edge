@@ -22,6 +22,8 @@ import yaml
 from flask import Flask, Response, jsonify, request, send_from_directory
 from flask_cors import CORS
 from dataclasses import asdict
+from .server_report.server_link_api import register_server_link_routes
+from .tailscale_access import TailscaleCli, register_tailscale_routes
 from .coco_classes import COCO_CLASSES
 from werkzeug.serving import make_server
 
@@ -92,7 +94,8 @@ class WebStreamer:
         snapshot_dir=None,
         stats_handler=None,
         event_broadcaster=None,
-        ring_buffer=None
+        ring_buffer=None,
+        server_report_sender=None
     ):
         self.port = port
         self.host = host
@@ -107,6 +110,7 @@ class WebStreamer:
         self.stats_handler = stats_handler
         self.event_broadcaster = event_broadcaster
         self.ring_buffer = ring_buffer
+        self.server_report_sender = server_report_sender
         self.server_thread: Optional[threading.Thread] = None
         self.running = False
         self._app = None
@@ -746,6 +750,8 @@ class WebStreamer:
         self._register_stats_routes(app)
         self._register_track_routes(app)
         self._register_zone_routes(app)
+        register_server_link_routes(app, self.server_report_sender)
+        register_tailscale_routes(app, TailscaleCli())
         self._register_config_routes(app)
         self._register_camera_routes(app)
         self._register_perspective_routes(app)

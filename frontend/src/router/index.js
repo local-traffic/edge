@@ -6,6 +6,7 @@ import TrackVisualizer from '../views/TrackVisualizer.vue'
 import PerspectiveCalibration from '../views/PerspectiveCalibration.vue'
 import StyleGuide from '../views/StyleGuide.vue'
 import NoiseMeasurement from '../views/NoiseMeasurement.vue'
+import ServerConnection from '../views/ServerConnection.vue'
 
 import AppLayout from '../components/layout/AppLayout.vue';
 
@@ -51,6 +52,11 @@ const router = createRouter({
         path: '/noise',
         name: 'noise',
         component: NoiseMeasurement
+      },
+      {
+        path: '/server',
+        name: 'server',
+        component: ServerConnection
       },
       {
         path: '/style-guide',
