@@ -6,7 +6,7 @@ import numpy as np
 
 from backend.events.event_manager import Event
 from backend.events.zone_count_report import count_key_of
-from backend.server_report.server_link import build_zone_set, hash_zone_set
+from backend.server_report.server_link import build_zone_set, hash_zone_set, reported_class_of
 
 BUCKET_DURATION_S = 300
 BUCKET_SETTLE_S = 60
@@ -67,18 +67,19 @@ class WindowTally:
 
     def add_event(self, event: Event) -> None:
         count_key = count_key_of(event)
+        class_name = reported_class_of(event.class_name)
         class_counts = self.counts_by_zone.setdefault(event.zone_name, {}).setdefault(count_key, {})
-        class_counts[event.class_name] = class_counts.get(event.class_name, 0) + 1
+        class_counts[class_name] = class_counts.get(class_name, 0) + 1
         zone_histograms = self.histograms_by_zone.setdefault(event.zone_name, {})
         if event.speed_measurement.is_valid:
             speed_bin = int(event.speed_measurement.speed_ms * KMH_PER_MS // SPEED_BIN_KMH)
             speed_histogram = zone_histograms.setdefault("speed_histogram", {})
-            add_to_histogram(speed_histogram, count_key, event.class_name, speed_bin, MAX_SPEED_BINS)
+            add_to_histogram(speed_histogram, count_key, class_name, speed_bin, MAX_SPEED_BINS)
         # 0 dB(A) is the level of an event recorded without a microphone, so it is no measurement
         if event.noise_level.db_a > 0:
             noise_bin = int(event.noise_level.db_a // NOISE_BIN_DB)
             noise_histogram = zone_histograms.setdefault("noise_histogram", {})
-            add_to_histogram(noise_histogram, count_key, event.class_name, noise_bin, MAX_NOISE_BINS)
+            add_to_histogram(noise_histogram, count_key, class_name, noise_bin, MAX_NOISE_BINS)
 
     def close(self, window_start: int) -> list[ClosedBucket]:
         """One bucket per zone with observed seconds; it refers to the latest activation containing the zone. Ordered by

@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from backend.server_report.server_link import (
+    REPORTED_CLASSES,
     PairingFailure,
     ServerLink,
     ServerLinkStatus,
@@ -193,3 +194,21 @@ def test_reports_never_follow_redirects(server_link, fake_server, monkeypatch):
     server_link.post_report("buckets", {"buckets": []})
 
     assert sent_options[0]["allow_redirects"] is False
+
+
+@pytest.mark.parametrize(
+    ("trigger_classes", "reported_classes"),
+    [
+        (None, ["bicycle", "bus", "car", "dog", "motorcycle", "person", "train", "truck", "unknown"]),
+        (["truck", "car", "cat", "handbag"], ["car", "truck", "unknown"]),
+        (["cat"], ["unknown"]),
+    ],
+)
+def test_zone_set_names_road_user_classes_and_unknown_for_the_rest(trigger_classes, reported_classes):
+    zone_config = ZONES_CONFIG[0] | {"trigger_classes": trigger_classes}
+
+    assert build_zone_set([zone_config], 1280, 720)["zones"][0]["trigger_classes"] == reported_classes
+
+
+def test_reported_classes_match_the_shared_contract():
+    assert list(REPORTED_CLASSES) == json.loads((CONTRACT_DIR / "reported_classes.json").read_text())

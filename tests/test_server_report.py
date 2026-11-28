@@ -227,3 +227,15 @@ def test_the_old_sqlite_send_queue_is_dropped(tmp_path):
     with sqlite3.connect(stats_db_path) as connection:
         table_names = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
     assert not table_names & {"server_buckets", "server_zone_sets"}
+
+
+def test_classes_that_are_no_road_users_are_reported_as_unknown(accumulator):
+    read_frames(accumulator, 0, 300)
+    for class_name in ("car", "dog", "person", "cat", "umbrella"):
+        accumulator.handle_event(crossing(10, class_name=class_name))
+    accumulator.handle_event(measured_crossing(20, speed_ms=13.0, noise_db_a=67.2, class_name="horse"))
+
+    main_bucket = accumulator.pop_closed_buckets(WINDOW_CLOSED_AT)[0].bucket
+
+    assert main_bucket["counts"] == {"in": {"car": 1, "dog": 1, "person": 1, "unknown": 3}}
+    assert set(main_bucket["speed_histogram"]["in"]) == set(main_bucket["noise_histogram"]["in"]) == {"unknown"}

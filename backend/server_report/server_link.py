@@ -20,6 +20,10 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 EDGE_ONLY_ZONE_FIELDS = {"id", "store_picture"}
 # polygon zones stay local until their reporting (dwell time, occupancy) is designed
 REPORTED_ZONE_TYPES = {"line"}
+# road users by name; every other COCO class is reported as UNKNOWN_CLASS (tests/server_contract/reported_classes.json)
+ROAD_USER_CLASSES = ("bicycle", "bus", "car", "dog", "motorcycle", "person", "train", "truck")
+UNKNOWN_CLASS = "unknown"
+REPORTED_CLASSES = (*ROAD_USER_CLASSES, UNKNOWN_CLASS)
 STATUS_BY_HTTP_ERROR = {401: "not_paired", 403: "revoked", 410: "update_needed"}
 
 
@@ -93,9 +97,22 @@ def parse_pairing_input(pairing_input: str) -> tuple[str, str]:
     return f"{link_parts.scheme}://{link_parts.netloc}{server_path}", pairing_code
 
 
+def reported_class_of(class_name: str) -> str:
+    return class_name if class_name in ROAD_USER_CLASSES else UNKNOWN_CLASS
+
+
+def reported_trigger_classes(trigger_classes: list[str] | None) -> list[str]:
+    """A zone counting all classes reports all reported classes, unknown included."""
+    if trigger_classes is None:
+        return list(REPORTED_CLASSES)
+    named_classes = {reported_class_of(class_name) for class_name in trigger_classes}
+    return [class_name for class_name in REPORTED_CLASSES if class_name in named_classes]
+
+
 def build_zone_set(zones_config: list[dict], frame_width: int, frame_height: int) -> dict:
     reported_zones = [
         {field_name: value for field_name, value in zone.items() if field_name not in EDGE_ONLY_ZONE_FIELDS}
+        | {"trigger_classes": reported_trigger_classes(zone.get("trigger_classes"))}
         for zone in sorted(zones_config, key=lambda zone: zone["name"])
         if zone["type"] in REPORTED_ZONE_TYPES
     ]
