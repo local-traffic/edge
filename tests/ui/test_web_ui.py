@@ -1,9 +1,11 @@
+import re
+
 import pytest
 from playwright.sync_api import expect
 
 pytestmark = pytest.mark.ui
 
-PAGE_PATHS = ["/stream", "/detections", "/tracks", "/statistics", "/calibration", "/server"]
+PAGE_PATHS = ["/stream", "/zones", "/detections", "/tracks", "/statistics", "/calibration", "/server", "/clips", "/about", "/style-guide"]
 
 
 @pytest.mark.parametrize("page_path", PAGE_PATHS)
@@ -17,12 +19,38 @@ def test_page_loads_without_console_errors(app_url, page_with_console_errors, pa
     assert console_errors == []
 
 
-def test_live_view_lists_zones_from_config(app_url, page_with_console_errors):
+def test_menu_starts_with_pages_and_root_opens_live_view(app_url, page_with_console_errors):
     page, _ = page_with_console_errors
 
-    page.goto(app_url + "/stream")
+    page.goto(app_url + "/")
+
+    expect(page).to_have_url(app_url + "/stream")
+    expect(page.locator(".layout-root-menuitem > .layout-menuitem-root-text")).to_have_text(["Pages", "Setting", "Development", "Other"])
+    expect(page.locator(".layout-sidebar a.active-route")).to_have_text("Live View")
+
+
+def test_about_page_links_the_style_guide_and_sakai(app_url, page_with_console_errors):
+    page, _ = page_with_console_errors
+    page.goto(app_url + "/")
+
+    page.locator(".layout-sidebar").get_by_role("link", name="About").click()
+
+    expect(page.get_by_test_id("third-party-licences")).to_be_visible()
+    expect(page.get_by_role("link", name="Sakai on GitHub")).to_have_attribute("href", "https://github.com/primefaces/sakai-vue")
+    page.get_by_role("link", name="Style guide catalog").click()
+    expect(page).to_have_url(app_url + "/style-guide")
+
+
+def test_zones_page_lists_zones_from_config_and_has_the_editing_tools(app_url, page_with_console_errors):
+    page, _ = page_with_console_errors
+
+    page.goto(app_url + "/zones")
 
     expect(page.get_by_text("Main Crossing").first).to_be_visible(timeout=10000)
+    expect(page.get_by_role("button", name="New Line")).to_be_visible()
+    expect(page.get_by_role("button", name="Draw AF area")).to_be_visible()
+    page.goto(app_url + "/stream")
+    expect(page.get_by_role("button", name="New Line")).to_have_count(0)
 
 
 def test_live_view_shows_the_video_stream(app_url, page_with_console_errors):
@@ -35,14 +63,17 @@ def test_live_view_shows_the_video_stream(app_url, page_with_console_errors):
     page.wait_for_function("image => image.naturalWidth > 0", arg=video_feed_image.element_handle(), timeout=10000)
 
 
-def test_save_clip_saves_the_ring_buffer(app_url, page_with_console_errors):
+def test_video_clips_page_saves_a_downloadable_clip(app_url, page_with_console_errors):
     page, _ = page_with_console_errors
-    page.goto(app_url + "/stream")
+    page.goto(app_url + "/clips")
     page.wait_for_timeout(3000)
 
-    page.get_by_role("button", name="Save Clip").click()
+    page.get_by_role("button", name="Save last 10 s").click()
 
-    expect(page.get_by_text("Saved").first).to_be_visible(timeout=15000)
+    saved_clip_link = page.get_by_test_id("saved-clips").get_by_role("link").first
+    expect(saved_clip_link).to_have_attribute("href", re.compile(r"^/api/clips/clip_.*\.avi$"), timeout=15000)
+    expect(page.get_by_role("button", name="Save last 30 s")).to_be_visible()
+    expect(page.get_by_role("button", name="Save last 15 s")).to_be_visible()
 
 
 def test_live_view_event_feed_is_connected(app_url, page_with_console_errors):

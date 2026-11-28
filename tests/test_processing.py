@@ -48,6 +48,13 @@ def test_pre_event_buffer_holds_buffer_size_seconds_at_source_fps(fifteen_fps_pi
     assert ring_buffer.maxlen == 3 * PI_CAMERA_FPS
 
 
+def test_clip_buffer_holds_thirty_seconds_at_source_fps(fifteen_fps_pipeline):
+    clip_buffer = fifteen_fps_pipeline["clip_buffer"]
+
+    assert clip_buffer.fps == PI_CAMERA_FPS
+    assert clip_buffer.jpeg_frames.maxlen == 30 * PI_CAMERA_FPS
+
+
 def test_event_clips_are_written_at_source_fps(fifteen_fps_pipeline):
     assert fifteen_fps_pipeline["video_writer"].fps == PI_CAMERA_FPS
 

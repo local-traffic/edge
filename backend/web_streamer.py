@@ -27,6 +27,7 @@ from .tailscale_access import TailscaleCli, register_tailscale_routes
 from .coco_classes import COCO_CLASSES
 from werkzeug.serving import make_server
 
+from .video_utils import SAVED_CLIP_LIMIT, delete_clips_beyond_limit, list_saved_clip_paths, save_jpeg_clip
 from .decibel_meter import AudioDeviceInfo, DecibelMeter, DummyDecibelMeter, list_input_devices
 
 logger = logging.getLogger(__name__)
@@ -94,7 +95,7 @@ class WebStreamer:
         snapshot_dir=None,
         stats_handler=None,
         event_broadcaster=None,
-        ring_buffer=None,
+        clip_buffer=None,
         server_report_sender=None
     ):
         self.port = port
@@ -109,7 +110,7 @@ class WebStreamer:
         self.snapshot_dir = snapshot_dir
         self.stats_handler = stats_handler
         self.event_broadcaster = event_broadcaster
-        self.ring_buffer = ring_buffer
+        self.clip_buffer = clip_buffer
         self.server_report_sender = server_report_sender
         self.server_thread: Optional[threading.Thread] = None
         self.running = False
@@ -613,36 +614,49 @@ class WebStreamer:
 
     def _register_clip_routes(self, app):
         @app.route('/api/clip/save', methods=['POST'])
-        @self._requires('ring_buffer')
+        @self._requires('clip_buffer')
         def save_clip():
-            frames = self.ring_buffer.get_all()
-            if not frames:
+            clip_seconds = (request.get_json(silent=True) or {}).get('seconds', self.clip_buffer.buffer_duration)
+            is_number = isinstance(clip_seconds, (int, float)) and not isinstance(clip_seconds, bool)
+            if not is_number or not 0 < clip_seconds <= self.clip_buffer.buffer_duration:
+                return jsonify({"error": f"seconds must be in (0, {self.clip_buffer.buffer_duration}]"}), 400
+            jpeg_frames = self.clip_buffer.get_last(clip_seconds)
+            if not jpeg_frames:
                 return jsonify({"error": "No frames in buffer"}), 400
 
-            timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
-            filename = f"clip_{timestamp}.avi"
-            filepath = os.path.join(self._clip_output_dir, filename)
-
-            h, w = frames[0].shape[:2]
-            fourcc = cv2.VideoWriter_fourcc(*'XVID')
-            fps = self.ring_buffer.fps
-
-            writer = cv2.VideoWriter(filepath, fourcc, fps, (w, h))
-            if not writer.isOpened():
+            fps = self.clip_buffer.fps
+            filename = save_jpeg_clip(jpeg_frames, fps, self._clip_output_dir)
+            if filename is None:
                 return jsonify({"error": "Failed to create video writer"}), 500
-
-            for frame in frames:
-                writer.write(frame)
-            writer.release()
-
-            duration = len(frames) / fps
+            delete_clips_beyond_limit(self._clip_output_dir)
             return jsonify({
                 "success": True,
                 "filename": filename,
-                "frames": len(frames),
-                "duration": round(duration, 1),
+                "frames": len(jpeg_frames),
+                "duration": round(len(jpeg_frames) / fps, 1),
                 "fps": fps
             })
+
+        @app.route('/api/clips', methods=['GET'])
+        @self._requires('clip_buffer')
+        def list_clips():
+            saved_clips = [{
+                "filename": os.path.basename(clip_path),
+                "size_bytes": os.path.getsize(clip_path),
+                "saved_at": datetime.fromtimestamp(os.path.getmtime(clip_path)).isoformat(timespec='seconds'),
+            } for clip_path in list_saved_clip_paths(self._clip_output_dir)]
+            return jsonify({
+                "buffer_seconds": self.clip_buffer.buffer_duration,
+                "saved_clip_limit": SAVED_CLIP_LIMIT,
+                "clips": saved_clips,
+            })
+
+        @app.route('/api/clips/<filename>', methods=['GET'])
+        def download_clip(filename):
+            saved_filenames = [os.path.basename(path) for path in list_saved_clip_paths(self._clip_output_dir)]
+            if filename not in saved_filenames:
+                return jsonify({"error": "Clip not found"}), 404
+            return send_from_directory(os.path.abspath(self._clip_output_dir), filename, as_attachment=True)
 
     def _register_event_routes(self, app):
         @app.route('/api/events', methods=['GET'])

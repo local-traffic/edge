@@ -121,3 +121,54 @@ class EventVideoWriter:
         self.thread.join()
         if self.writer:
             self.writer.release()
+
+
+SAVED_CLIP_LIMIT = 5
+CLIP_JPEG_QUALITY = 90
+
+
+class JpegClipBuffer:
+    """Last seconds of clean camera frames as JPEG: 30 s of 720p fit in tens of MB instead of a gigabyte."""
+
+    def __init__(self, buffer_duration, fps):
+        self.buffer_duration = buffer_duration
+        self.fps = fps
+        self.jpeg_frames = deque(maxlen=int(buffer_duration * fps))
+        self.lock = threading.Lock()
+
+    def add_frame(self, frame):
+        is_encoded, jpeg_frame = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, CLIP_JPEG_QUALITY])
+        if is_encoded:
+            with self.lock:
+                self.jpeg_frames.append(jpeg_frame)
+
+    def get_last(self, seconds):
+        frame_count = max(1, int(seconds * self.fps))
+        with self.lock:
+            return list(self.jpeg_frames)[-frame_count:]
+
+
+def save_jpeg_clip(jpeg_frames, fps, output_dir):
+    """Write the frames as clip_<time>.avi (XVID); None when the writer cannot be opened."""
+    frame_height, frame_width = cv2.imdecode(jpeg_frames[0], cv2.IMREAD_COLOR).shape[:2]
+    filename = f"clip_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}.avi"
+    writer = cv2.VideoWriter(
+        os.path.join(output_dir, filename), cv2.VideoWriter_fourcc(*"XVID"), fps, (frame_width, frame_height)
+    )
+    if not writer.isOpened():
+        return None
+    for jpeg_frame in jpeg_frames:
+        writer.write(cv2.imdecode(jpeg_frame, cv2.IMREAD_COLOR))
+    writer.release()
+    return filename
+
+
+def delete_clips_beyond_limit(output_dir):
+    for outdated_clip_path in list_saved_clip_paths(output_dir)[SAVED_CLIP_LIMIT:]:
+        os.remove(outdated_clip_path)
+
+
+def list_saved_clip_paths(output_dir):
+    """Saved clips, newest first (the names hold the save time)."""
+    clip_filenames = [name for name in os.listdir(output_dir) if name.startswith("clip_") and name.endswith(".avi")]
+    return [os.path.join(output_dir, name) for name in sorted(clip_filenames, reverse=True)]

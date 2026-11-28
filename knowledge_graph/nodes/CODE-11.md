@@ -13,7 +13,11 @@ links:
   type: implements
 sources:
 - code:repo:frontend/src/router/index.js
+- code:repo:frontend/src/components/layout/AppMenu.vue
+- code:repo:frontend/src/views/StyleGuide.vue
+- code:repo:frontend/src/views/About.vue
 - code:repo:frontend/src/views/LiveStream.vue
+- code:repo:frontend/src/views/Zones.vue
 - code:repo:frontend/src/views/Statistics.vue
 - code:repo:frontend/src/views/Detections.vue
 - code:repo:frontend/src/views/PerspectiveCalibration.vue

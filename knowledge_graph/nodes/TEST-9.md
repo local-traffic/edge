@@ -37,12 +37,15 @@ links:
   type: verifies
 - to: SR-38
   type: verifies
+- to: SR-137
+  type: verifies
 sources:
 - code:repo:tests/test_web_api.py#test_create_zone_with_existing_name_is_conflict
 - code:repo:tests/test_web_api.py#test_threshold_outside_zero_to_one_is_rejected
 - code:repo:tests/test_web_api.py#test_stats_with_empty_sqlite_returns_empty_list
 - code:repo:tests/test_web_api.py#test_detections_list_snapshots_with_filters
-- code:repo:tests/test_web_api.py#test_save_clip_writes_the_ring_buffer
+- code:repo:tests/test_web_api.py#test_save_clip_writes_the_last_seconds_of_the_clip_buffer
+- code:repo:tests/test_web_api.py#test_only_the_newest_five_clips_are_kept_and_downloadable
 - code:repo:tests/test_web_api.py#test_event_stream_sends_first_chunk_before_any_event
 - code:repo:tests/test_web_api.py#test_noise_devices_include_the_dummy_device
 - code:repo:tests/test_web_api.py#test_perspective_with_three_corners_or_missing_edge_is_rejected

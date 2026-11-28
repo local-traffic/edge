@@ -7,6 +7,9 @@ import PerspectiveCalibration from '../views/PerspectiveCalibration.vue'
 import StyleGuide from '../views/StyleGuide.vue'
 import NoiseMeasurement from '../views/NoiseMeasurement.vue'
 import ServerConnection from '../views/ServerConnection.vue'
+import About from '../views/About.vue'
+import VideoClips from '../views/VideoClips.vue'
+import Zones from '../views/Zones.vue'
 
 import AppLayout from '../components/layout/AppLayout.vue';
 
@@ -18,10 +21,9 @@ const router = createRouter({
       component: AppLayout,
     
       children: [
-              {
+      {
         path: '/',
-        name: '',
-        component: LiveStream
+        redirect: '/stream'
       },
       {
         path: '/detections',
@@ -57,6 +59,21 @@ const router = createRouter({
         path: '/server',
         name: 'server',
         component: ServerConnection
+      },
+      {
+        path: '/zones',
+        name: 'zones',
+        component: Zones
+      },
+      {
+        path: '/clips',
+        name: 'clips',
+        component: VideoClips
+      },
+      {
+        path: '/about',
+        name: 'about',
+        component: About
       },
       {
         path: '/style-guide',

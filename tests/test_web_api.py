@@ -12,7 +12,7 @@ from backend.events.event_manager import EventManager
 from backend.processing import FrameTimingMetrics, PCConfig
 from backend.snapshot_saver import save_snapshot_with_metadata
 from backend.track_manager import TrackManager
-from backend.video_utils import VideoRingBuffer
+from backend.video_utils import JpegClipBuffer
 from backend.web_streamer import WebStreamer
 from backend.zone_manager import ZoneManager
 
@@ -239,18 +239,44 @@ def test_noise_devices_include_the_dummy_device(api_client, zone_config_path):
     assert api_client.get("/api/noise/level?n=5").get_json()["device_index"] == -1
 
 
-def test_save_clip_writes_the_ring_buffer(zone_config_path, tmp_path):
-    ring_buffer = VideoRingBuffer(buffer_duration=1.0, fps=10)
-    api_client = new_web_streamer(zone_config_path, ring_buffer=ring_buffer)._create_app().test_client()
+def test_save_clip_writes_the_last_seconds_of_the_clip_buffer(zone_config_path, tmp_path):
+    clip_buffer = JpegClipBuffer(buffer_duration=3.0, fps=10)
+    api_client = new_web_streamer(zone_config_path, clip_buffer=clip_buffer)._create_app().test_client()
     assert api_client.post("/api/clip/save").status_code == 400
 
-    for _ in range(10):
-        ring_buffer.add_frame(np.zeros((48, 64, 3), dtype=np.uint8))
-    clip_response = api_client.post("/api/clip/save")
+    for _ in range(40):
+        clip_buffer.add_frame(np.zeros((48, 64, 3), dtype=np.uint8))
+    whole_buffer_response = api_client.post("/api/clip/save")
+    half_buffer_response = api_client.post("/api/clip/save", json={"seconds": 1.5})
 
-    assert clip_response.status_code == 200
-    assert clip_response.get_json()["frames"] == 10
-    assert (tmp_path / "recordings" / clip_response.get_json()["filename"]).exists()
+    assert whole_buffer_response.get_json()["frames"] == 30
+    assert half_buffer_response.get_json()["frames"] == 15
+    assert (tmp_path / "recordings" / half_buffer_response.get_json()["filename"]).exists()
+    assert api_client.post("/api/clip/save", json={"seconds": 3.5}).status_code == 400
+    assert api_client.post("/api/clip/save", json={"seconds": 0}).status_code == 400
+    assert api_client.post("/api/clip/save", json={"seconds": "10"}).status_code == 400
+    assert api_client.post("/api/clip/save", json={"seconds": True}).status_code == 400
+
+
+def test_only_the_newest_five_clips_are_kept_and_downloadable(zone_config_path, tmp_path):
+    clip_buffer = JpegClipBuffer(buffer_duration=1.0, fps=10)
+    api_client = new_web_streamer(zone_config_path, clip_buffer=clip_buffer)._create_app().test_client()
+    clip_buffer.add_frame(np.zeros((48, 64, 3), dtype=np.uint8))
+    (tmp_path / "recordings" / "event_20260101_000000.avi").write_bytes(b"event clip")
+
+    saved_filenames = [api_client.post("/api/clip/save").get_json()["filename"] for _ in range(6)]
+    clips_response = api_client.get("/api/clips").get_json()
+
+    assert clips_response["buffer_seconds"] == 1.0
+    assert clips_response["saved_clip_limit"] == 5
+    assert [clip["filename"] for clip in clips_response["clips"]] == saved_filenames[:0:-1]
+    assert not (tmp_path / "recordings" / saved_filenames[0]).exists()
+    assert (tmp_path / "recordings" / "event_20260101_000000.avi").exists()
+    download_response = api_client.get(f"/api/clips/{saved_filenames[-1]}")
+    assert download_response.status_code == 200
+    assert "attachment" in download_response.headers["Content-Disposition"]
+    assert api_client.get("/api/clips/event_20260101_000000.avi").status_code == 404
+    assert api_client.get(f"/api/clips/{saved_filenames[0]}").status_code == 404
 
 
 def test_metrics_are_averaged_after_frames(zone_config_path):

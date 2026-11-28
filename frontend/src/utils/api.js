@@ -94,8 +94,10 @@ export const streamAPI = {
   // Video feed URL (MJPEG stream)
   getVideoFeedUrl: () => '/video_feed',
 
-  // Clip save API
-  saveClip: () => api.post('/api/clip/save'),
+  // Video clips API
+  saveClip: (seconds) => api.post('/api/clip/save', { seconds }),
+  getClips: () => api.get('/api/clips'),
+  getClipDownloadUrl: (filename) => `/api/clips/${encodeURIComponent(filename)}`,
 
   // Events API
   getEvents: (limit = 50) => api.get('/api/events', { params: { limit } }),

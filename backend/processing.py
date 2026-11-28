@@ -17,7 +17,7 @@ from trackers import ByteTrackTracker
 from .video_source import BaseVideoSource
 from .detectors import new_detector
 from .stationary_utils import MovingObjectDetector
-from .video_utils import VideoRingBuffer, EventVideoWriter
+from .video_utils import JpegClipBuffer, VideoRingBuffer, EventVideoWriter
 from .coco_classes import COCO_CLASSES
 from .events.event_manager import EventManager, SpeedMeasurement
 from .zone_manager import ZoneManager
@@ -97,6 +97,7 @@ class ProcessingConfig:
     # Recording
     record_events: bool = False
     buffer_size: float = 3.0
+    clip_buffer: float = 30.0
     post_event: float = 5.0
     max_recording_time: float = 20.0
 
@@ -215,6 +216,10 @@ def add_common_args(parser, defaults: ProcessingConfig):
     parser.add_argument(
         "--buffer_size", type=float, default=defaults.buffer_size,
         help="Pre-event buffer in seconds"
+    )
+    parser.add_argument(
+        "--clip_buffer", type=float, default=defaults.clip_buffer,
+        help="Seconds of video the Video Clips page can save"
     )
     parser.add_argument(
         "--post_event", type=float, default=defaults.post_event,
@@ -375,6 +380,7 @@ def setup_pipeline(config: ProcessingConfig, video_source: BaseVideoSource):
 
     # Recording components
     ring_buffer = VideoRingBuffer(buffer_duration=config.buffer_size, fps=fps)
+    clip_buffer = JpegClipBuffer(buffer_duration=config.clip_buffer, fps=fps) if config.web_stream else None
     video_writer = EventVideoWriter(fps=fps, max_duration=config.max_recording_time)
 
     server_link, server_report_sender = setup_server_reporting(config, config_path, event_manager, zone_manager)
@@ -391,6 +397,7 @@ def setup_pipeline(config: ProcessingConfig, video_source: BaseVideoSource):
         "sqlite_handler": sqlite_handler,
         "zone_manager": zone_manager,
         "ring_buffer": ring_buffer,
+        "clip_buffer": clip_buffer,
         "video_writer": video_writer,
         "fps": fps,
         "server_link": server_link,
@@ -468,6 +475,8 @@ def process_frame(
         pipeline_start = time.perf_counter()
 
     ring_buffer.add_frame(frame.copy())
+    if pipeline["clip_buffer"]:
+        pipeline["clip_buffer"].add_frame(frame)
 
 
     with Timer("Inference") as t:
@@ -662,7 +671,7 @@ def run_processing_loop(
             snapshot_dir=snapshot_dir if os.path.isdir(snapshot_dir) else None,
             stats_handler=pipeline["sqlite_handler"],
             event_broadcaster=pipeline["event_broadcaster"],
-            ring_buffer=pipeline["ring_buffer"],
+            clip_buffer=pipeline["clip_buffer"],
             server_report_sender=pipeline["server_report_sender"],
         )
         web_streamer.start()

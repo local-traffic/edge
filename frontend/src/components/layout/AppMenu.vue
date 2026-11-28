@@ -4,23 +4,13 @@ import AppMenuItem from './AppMenuItem.vue';
 
 const model = ref([
     {
-        label: 'Home',
-        items: [
-            {
-                label: 'Dashboard',
-                icon: 'pi pi-fw pi-home',
-                to: '/'
-            }
-        ]
-    },
-    {
         label: 'Pages',
         icon: 'pi pi-fw pi-briefcase',
         path: '/pages',
         items: [
             {
                 label: 'Live View',
-                icon: 'pi pi-fw pi-video',
+                icon: 'pi pi-fw pi-home',
                 to: '/stream'
             },
             {
@@ -45,6 +35,11 @@ const model = ref([
         icon: 'pi pi-fw pi-briefcase',
          items: [
             {
+                label: 'Zones',
+                icon: 'pi pi-fw pi-pencil',
+                to: '/zones'
+            },
+            {
                 label: 'Camera Perspective',
                 icon: 'pi pi-fw pi-globe',
                 to: '/calibration'
@@ -60,35 +55,24 @@ const model = ref([
                 to: '/server'
             }
         ]
-
-     },
+    },
+    {
+        label: 'Development',
+        items: [
+            {
+                label: 'Video Clips',
+                icon: 'pi pi-fw pi-video',
+                to: '/clips'
+            }
+        ]
+    },
     {
         label: 'Other',
         items: [
             {
-                label: 'Style guide catalog for app',
-                icon: 'pi pi-fw pi-globe',
-                to: '/style-guide'
-            }
-        
-        ]
-    },
-  
-    {
-        label: 'Based on Sakai',
-        items: [
-
-            {
-                label: 'Sakai live',
-                icon: 'pi pi-fw pi-book',
-                url: 'https://sakai.primevue.org',
-                target: '_blank'
-            },
-            {
-                label: 'Sakai github',
-                icon: 'pi pi-fw pi-github',
-                url: 'https://github.com/primefaces/sakai-vue',
-                target: '_blank'
+                label: 'About',
+                icon: 'pi pi-fw pi-info-circle',
+                to: '/about'
             }
         ]
     }
