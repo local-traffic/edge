@@ -53,6 +53,16 @@ def test_zones_page_lists_zones_from_config_and_has_the_editing_tools(app_url, p
     expect(page.get_by_role("button", name="New Line")).to_have_count(0)
 
 
+def test_detections_page_shows_how_many_detections_are_kept(app_url, page_with_console_errors):
+    page, _ = page_with_console_errors
+
+    page.goto(app_url + "/detections")
+
+    storage_panel = page.get_by_test_id("detection-storage")
+    expect(storage_panel.locator("#max-stored-detections")).to_have_value("3000", timeout=10000)
+    expect(page.get_by_test_id("effective-max-stored-detections")).to_have_text(re.compile(r"^\d+$"))
+
+
 def test_live_view_shows_the_video_stream(app_url, page_with_console_errors):
     page, _ = page_with_console_errors
 

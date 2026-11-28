@@ -113,6 +113,9 @@ export const streamAPI = {
   },
   getDetectionThumbnailUrl: (index) => `/api/thumbnail/${index}`,
   getDetectionMetadata: (index) => api.get(`/api/detections/metadata/${index}`),
+  getDetectionStorage: () => api.get('/api/detections/storage'),
+  updateMaxStoredDetections: (maxStoredDetections) =>
+    api.post('/api/detections/storage', { max_stored_detections: maxStoredDetections }),
   updateDetectorSettings: (settings) => api.post('/api/settings', settings),
 
   // Noise measurement

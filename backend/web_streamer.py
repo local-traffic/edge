@@ -27,6 +27,7 @@ from .tailscale_access import TailscaleCli, register_tailscale_routes
 from .coco_classes import COCO_CLASSES
 from werkzeug.serving import make_server
 
+from .snapshot_saver import delete_oldest_detections, describe_detection_storage
 from .video_utils import SAVED_CLIP_LIMIT, delete_clips_beyond_limit, list_saved_clip_paths, save_jpeg_clip
 from .decibel_meter import AudioDeviceInfo, DecibelMeter, DummyDecibelMeter, list_input_devices
 
@@ -596,6 +597,20 @@ class WebStreamer:
                 "zones": sorted(list(all_zones)),
                 "event_types": sorted(list(all_event_types)),
             })
+
+        @app.route('/api/detections/storage', methods=['GET'])
+        def get_detection_storage():
+            return jsonify(describe_detection_storage(self.zone_manager.max_stored_detections))
+
+        @app.route('/api/detections/storage', methods=['POST'])
+        def set_max_stored_detections():
+            max_stored_detections = (request.get_json(silent=True) or {}).get('max_stored_detections')
+            is_whole_number = isinstance(max_stored_detections, int) and not isinstance(max_stored_detections, bool)
+            if not is_whole_number or max_stored_detections < 1:
+                return jsonify({"error": "max_stored_detections must be a whole number of at least 1"}), 400
+            self.zone_manager.update_detection_settings({'max_stored_detections': max_stored_detections})
+            delete_oldest_detections(max_stored_detections)
+            return jsonify(describe_detection_storage(max_stored_detections))
 
         @app.route('/api/detections/metadata/<int:index>')
         def get_detection_metadata(index):

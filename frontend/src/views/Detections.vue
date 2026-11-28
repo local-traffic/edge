@@ -92,6 +92,9 @@
           </div>
         </SidebarPanel>
 
+        <SidebarPanel title="Storage">
+          <DetectionStoragePanel @detections-deleted="loadDetections" />
+        </SidebarPanel>
         <SidebarPanel title="Debug">
           <div class="flex flex-col gap-4">
             <div class="flex items-center gap-2">
@@ -193,6 +196,7 @@ import SidebarLayout from '../components/layout/SidebarLayout.vue'
 import SidebarPanel from '../components/layout/SidebarPanel.vue'
 import NavigationControls from '../components/detector/NavigationControls.vue'
 import ThresholdSlider from '../components/detector/ThresholdSlider.vue'
+import DetectionStoragePanel from '../components/detector/DetectionStoragePanel.vue'
 
 const detections = ref([])
 const availableClasses = ref([])

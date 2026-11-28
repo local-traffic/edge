@@ -4,7 +4,9 @@ Snapshot saver with metadata for traffic detection events.
 Saves JPEG snapshots with accompanying YAML metadata files containing
 class, speed, bounding box, trajectory history, and event information.
 """
+import glob
 import os
+import shutil
 import cv2
 import yaml
 import numpy as np
@@ -35,9 +37,12 @@ def convert_numpy_to_python(obj):
 
 
 THUMBNAIL_WIDTH = 80
+SNAPSHOT_BASE_DIR = "snapshots"
+DEFAULT_MAX_STORED_DETECTIONS = 3000
+FREE_SPACE_SHARE_FOR_DETECTIONS = 0.5
 
 
-def get_snapshot_directory(timestamp: float, zone_name: str, base_dir: str = "snapshots") -> str:
+def get_snapshot_directory(timestamp: float, zone_name: str, base_dir: str = SNAPSHOT_BASE_DIR) -> str:
     dt = datetime.datetime.fromtimestamp(timestamp)
     safe_zone = urllib.parse.quote(zone_name, safe='')
 
@@ -74,7 +79,7 @@ def save_snapshot_with_metadata(
     speed_measurement: Optional[SpeedMeasurement] = None,
     trajectory_points: Optional[List[Dict[str, float]]] = None,
     track_start_time: Optional[float] = None,
-    base_dir: str = "snapshots"
+    base_dir: str = SNAPSHOT_BASE_DIR
 ) -> Optional[str]:
     """
     Save snapshot with thumbnail and YAML metadata.
@@ -198,3 +203,64 @@ def save_snapshot_with_metadata(
         yaml.dump(convert_numpy_to_python(metadata), f, default_flow_style=False, sort_keys=False, allow_unicode=True)
 
     return meta_path
+
+
+def list_detection_metadata_paths(base_dir: str = SNAPSHOT_BASE_DIR) -> List[str]:
+    """Metadata files of stored detections, oldest first: day from the directory, then time from the filename."""
+    metadata_paths = glob.glob(os.path.join(base_dir, "*", "*.yaml"))
+    return sorted(metadata_paths, key=lambda path: (os.path.basename(os.path.dirname(path)).split("-", 1)[0],
+                                                     os.path.basename(path)))
+
+
+def detection_file_paths(metadata_path: str) -> List[str]:
+    filename_base = metadata_path[:-len(".yaml")]
+    return [metadata_path, f"{filename_base}.jpg", f"{filename_base}_thumb.jpg"]
+
+
+def detection_size_bytes(metadata_path: str) -> int:
+    return sum(os.path.getsize(path) for path in detection_file_paths(metadata_path) if os.path.exists(path))
+
+
+def describe_detection_storage(max_stored_detections: int, base_dir: str = SNAPSHOT_BASE_DIR) -> dict:
+    return summarize_detection_storage(list_detection_metadata_paths(base_dir), max_stored_detections, base_dir)
+
+
+def summarize_detection_storage(metadata_paths: List[str], max_stored_detections: int, base_dir: str) -> dict:
+    """How many detections are kept: the setting, capped by what fits in half of the space free for them.
+
+    The space free for detections is the free disk space plus what they already use, estimated with the
+    size of the newest detection, so the cap follows the current resolution and JPEG quality.
+    """
+    free_bytes = shutil.disk_usage(base_dir if os.path.isdir(base_dir) else ".").free
+    newest_detection_bytes = detection_size_bytes(metadata_paths[-1]) if metadata_paths else 0
+    detections_fitting_in_free_space_share = None
+    effective_max_stored_detections = max_stored_detections
+    if newest_detection_bytes:
+        space_for_detections_bytes = free_bytes + newest_detection_bytes * len(metadata_paths)
+        detections_fitting_in_free_space_share = int(
+            space_for_detections_bytes * FREE_SPACE_SHARE_FOR_DETECTIONS // newest_detection_bytes)
+        effective_max_stored_detections = min(max_stored_detections, detections_fitting_in_free_space_share)
+    return {
+        "max_stored_detections": max_stored_detections,
+        "stored_detections": len(metadata_paths),
+        "free_bytes": free_bytes,
+        "newest_detection_bytes": newest_detection_bytes,
+        "detections_fitting_in_free_space_share": detections_fitting_in_free_space_share,
+        "effective_max_stored_detections": effective_max_stored_detections,
+    }
+
+
+def delete_oldest_detections(max_stored_detections: int, base_dir: str = SNAPSHOT_BASE_DIR) -> int:
+    """Delete the oldest detections beyond the effective limit and directories left empty; returns how many."""
+    metadata_paths = list_detection_metadata_paths(base_dir)
+    effective_max = summarize_detection_storage(
+        metadata_paths, max_stored_detections, base_dir)["effective_max_stored_detections"]
+    outdated_metadata_paths = metadata_paths[:max(0, len(metadata_paths) - effective_max)]
+    for metadata_path in outdated_metadata_paths:
+        for path in detection_file_paths(metadata_path):
+            if os.path.exists(path):
+                os.remove(path)
+        day_directory = os.path.dirname(metadata_path)
+        if not os.listdir(day_directory):
+            os.rmdir(day_directory)
+    return len(outdated_metadata_paths)

@@ -1,6 +1,7 @@
 import numpy as np
 import pytest
 import supervision as sv
+import yaml
 
 from backend.app_config import find_video_zone_config
 from backend.events.event_manager import SpeedMeasurement
@@ -100,6 +101,19 @@ def test_moving_along_drawn_arrow_counts_as_its_direction(line_start, line_end, 
     for center_x, center_y in (tail, head):
         line_zone.update(detection_at(center_x, center_y), queued_events, original_frame=FRAME)
     assert [event.direction for event in queued_events.queued_events] == [direction]
+
+
+def test_stored_detections_beyond_the_maximum_are_deleted_oldest_first(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    line_zone = LineZoneWrapper("Main Crossing", (0.5, 0.0), (0.5, 1.0), store_picture=True)
+    line_zone.zone_manager = ZoneManagerWithoutTracks()
+    line_zone.zone_manager.max_stored_detections = 1
+
+    move_through_zone(line_zone, [60, 40], tracker_id=1)
+    move_through_zone(line_zone, [60, 40], tracker_id=2)
+
+    stored_metadata = [yaml.safe_load(path.read_text()) for path in (tmp_path / "snapshots").rglob("*.yaml")]
+    assert [metadata["object"]["tracker_id"] for metadata in stored_metadata] == [2]
 
 
 def test_line_geometry_round_trips_through_to_dict():

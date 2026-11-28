@@ -11,7 +11,7 @@ from shapely.geometry import LineString, Polygon, Point
 from shapely.affinity import scale
 
 from .events.event_manager import Event, EventManager, SpeedMeasurement
-from .snapshot_saver import save_snapshot_with_metadata
+from .snapshot_saver import DEFAULT_MAX_STORED_DETECTIONS, delete_oldest_detections, save_snapshot_with_metadata
 
 
 def cross_product(a, b):
@@ -160,6 +160,8 @@ class ZoneWrapper(ABC):
             trajectory_points=trajectory_points,
             track_start_time=track_start_time,
         )
+        delete_oldest_detections(
+            self.zone_manager.max_stored_detections if self.zone_manager else DEFAULT_MAX_STORED_DETECTIONS)
 
 
 class LineZoneWrapper(ZoneWrapper):

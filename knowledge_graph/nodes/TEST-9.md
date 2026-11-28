@@ -39,7 +39,11 @@ links:
   type: verifies
 - to: SR-137
   type: verifies
+- to: SR-138
+  type: verifies
 sources:
+- code:repo:tests/test_web_api.py#test_max_stored_detections_is_saved_and_the_oldest_are_deleted
+- code:repo:tests/test_web_api.py#test_detections_are_capped_at_half_of_the_space_free_for_them
 - code:repo:tests/test_web_api.py#test_create_zone_with_existing_name_is_conflict
 - code:repo:tests/test_web_api.py#test_threshold_outside_zero_to_one_is_rejected
 - code:repo:tests/test_web_api.py#test_stats_with_empty_sqlite_returns_empty_list

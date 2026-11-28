@@ -14,5 +14,8 @@ links:
 sources:
 - code:repo:backend/snapshot_saver.py#save_snapshot_with_metadata
 - code:repo:backend/zones.py#ZoneWrapper.save_snapshot
+- code:repo:backend/snapshot_saver.py#summarize_detection_storage
+- code:repo:backend/snapshot_saver.py#delete_oldest_detections
+- code:repo:frontend/src/components/detector/DetectionStoragePanel.vue
 ---
 

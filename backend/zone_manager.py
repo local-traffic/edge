@@ -8,6 +8,7 @@ from typing import List, Tuple, Optional, Dict
 from .zones import ZoneWrapper, LineZoneWrapper, PolygonZoneWrapper
 from .events.event_manager import EventManager, SpeedMeasurement
 from .app_config import save_yaml_config
+from .snapshot_saver import DEFAULT_MAX_STORED_DETECTIONS
 
 
 class ZoneManager:
@@ -203,6 +204,10 @@ class ZoneManager:
         except Exception as e:
             print(f"Error updating detection settings: {e}")
             return False
+
+    @property
+    def max_stored_detections(self) -> int:
+        return self.detection_settings.get('max_stored_detections', DEFAULT_MAX_STORED_DETECTIONS)
 
     def update_noise_measurement(self, settings: dict) -> bool:
         try:

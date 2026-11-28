@@ -1,4 +1,6 @@
+import shutil
 import time
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -10,7 +12,7 @@ from backend.events.db_handler import SQLiteHandler
 from backend.events.event_broadcaster import EventBroadcaster
 from backend.events.event_manager import EventManager
 from backend.processing import FrameTimingMetrics, PCConfig
-from backend.snapshot_saver import save_snapshot_with_metadata
+from backend.snapshot_saver import delete_oldest_detections, detection_size_bytes, save_snapshot_with_metadata
 from backend.track_manager import TrackManager
 from backend.video_utils import JpegClipBuffer
 from backend.web_streamer import WebStreamer
@@ -190,6 +192,42 @@ def test_detection_with_invalid_index_is_bad_request(snapshot_api_client):
     assert snapshot_api_client.get("/api/image/9").status_code == 400
     assert snapshot_api_client.get("/api/thumbnail/9").status_code == 400
     assert snapshot_api_client.get("/api/detections/metadata/9").status_code == 400
+
+
+def test_max_stored_detections_is_saved_and_the_oldest_are_deleted(zone_config_path, tmp_path):
+    snapshot_dir = tmp_path / "snapshots"
+    save_car_snapshot(snapshot_dir, zone_name="Road polygon")
+    for _ in range(3):
+        save_car_snapshot(snapshot_dir)
+    api_client = new_web_streamer(zone_config_path)._create_app().test_client()
+    assert api_client.get("/api/detections/storage").get_json()["max_stored_detections"] == 3000
+
+    storage_response = api_client.post("/api/detections/storage", json={"max_stored_detections": 2})
+
+    assert storage_response.get_json()["stored_detections"] == 2
+    assert api_client.get("/api/detections/storage").get_json()["max_stored_detections"] == 2
+    assert yaml.safe_load(zone_config_path.read_text())["detection_settings"]["max_stored_detections"] == 2
+    assert [path.name.split("-", 1)[1] for path in snapshot_dir.iterdir()] == ["Main%20Crossing"]
+    assert len(list(snapshot_dir.rglob("*.jpg"))) == 4
+    for invalid_maximum in [0, "5", True, 2.5, None]:
+        assert api_client.post("/api/detections/storage", json={"max_stored_detections": invalid_maximum}).status_code == 400
+
+
+def test_detections_are_capped_at_half_of_the_space_free_for_them(zone_config_path, tmp_path, monkeypatch):
+    snapshot_dir = tmp_path / "snapshots"
+    for _ in range(4):
+        save_car_snapshot(snapshot_dir)
+    detection_bytes = detection_size_bytes(str(next(snapshot_dir.rglob("*.yaml"))))
+    monkeypatch.setattr(shutil, "disk_usage", lambda path: SimpleNamespace(free=detection_bytes * 2))
+    api_client = new_web_streamer(zone_config_path)._create_app().test_client()
+
+    storage = api_client.get("/api/detections/storage").get_json()
+    deleted_count = delete_oldest_detections(3000, str(snapshot_dir))
+
+    assert storage["detections_fitting_in_free_space_share"] == 3
+    assert storage["effective_max_stored_detections"] == 3
+    assert deleted_count == 1
+    assert len(list(snapshot_dir.rglob("*.yaml"))) == 3
 
 
 CALIBRATION = {
