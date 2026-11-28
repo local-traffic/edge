@@ -165,7 +165,12 @@
           :disabled="loading"
           @select="goToImage"
           class="max-w-full h-auto p-4"
-        /> 
+        >
+          <div class="flex items-center gap-2">
+            <Checkbox v-model="isNewestFirst" inputId="newest-first" :binary="true" @change="loadDetections" />
+            <label for="newest-first" class="cursor-pointer">Latest first</label>
+          </div>
+        </NavigationControls>
 
           <!-- Selected image viewer (below thumbnails) -->
           <div v-if="selectedDetection" class="border border-green-500 bg-gray-100">
@@ -214,6 +219,7 @@ const currentIndex = ref(0)
 const thumbnailStripStartIndex = ref(0)
 const showDetections = ref(false)
 const detectionThreshold = ref(0.3)
+const isNewestFirst = ref(false)
 // match the w-20 / gap-2 tailwind classes of the thumbnail strip
 const THUMBNAIL_WIDTH_REM = 5
 const THUMBNAIL_GAP_REM = 0.5
@@ -242,6 +248,13 @@ const visibleThumbnails = computed(() => {
 })
 
 
+function detectionQueryParams(offset) {
+  const params = { limit: limit.value, offset, newest_first: isNewestFirst.value }
+  if (classFilter.value) params.class_name = classFilter.value
+  if (zoneFilter.value) params.zone_name = zoneFilter.value
+  return params
+}
+
 async function loadDetections() {
   loading.value = true
   error.value = null
@@ -250,14 +263,7 @@ async function loadDetections() {
   thumbnailStripStartIndex.value = 0
 
   try {
-    const params = {
-      limit: limit.value,
-      offset: 0
-    }
-    if (classFilter.value) params.class_name = classFilter.value
-    if (zoneFilter.value) params.zone_name = zoneFilter.value
-
-    const response = await streamAPI.getDetections(params)
+    const response = await streamAPI.getDetections(detectionQueryParams(0))
     detections.value = response.data.detections || []
     total.value = response.data.total || 0
     availableClasses.value = response.data.classes || []
@@ -297,11 +303,7 @@ async function loadPageAround(index) {
   loadingMore.value = true
   const pageStartIndex = Math.max(0, index - Math.floor(limit.value / 2))
   try {
-    const params = { limit: limit.value, offset: pageStartIndex }
-    if (classFilter.value) params.class_name = classFilter.value
-    if (zoneFilter.value) params.zone_name = zoneFilter.value
-
-    const response = await streamAPI.getDetections(params)
+    const response = await streamAPI.getDetections(detectionQueryParams(pageStartIndex))
     if (index !== currentIndex.value) return
     detections.value = response.data.detections || []
     pageOffset.value = pageStartIndex

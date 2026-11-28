@@ -178,6 +178,21 @@ def test_detections_list_snapshots_with_filters(snapshot_api_client):
     assert [detection["zone_name"] for detection in truck_detections["detections"]] == ["Road polygon"]
 
 
+def test_detections_are_listed_oldest_or_newest_first_across_zones(zone_config_path, tmp_path):
+    snapshot_dir = tmp_path / "snapshots"
+    for zone_name in ["Main Crossing", "Road polygon", "Main Crossing"]:
+        save_car_snapshot(snapshot_dir, zone_name=zone_name)
+    api_client = new_web_streamer(zone_config_path, snapshot_dir=str(snapshot_dir))._create_app().test_client()
+
+    oldest_first = api_client.get("/api/detections").get_json()["detections"]
+    newest_first = api_client.get("/api/detections?newest_first=true&limit=2").get_json()
+
+    assert [detection["zone_name"] for detection in oldest_first] == ["Main Crossing", "Road polygon", "Main Crossing"]
+    assert [detection["zone_name"] for detection in newest_first["detections"]] == ["Main Crossing", "Road polygon"]
+    assert newest_first["detections"][0]["id"] > oldest_first[0]["id"]
+    assert newest_first["total"] == 3
+
+
 def test_detection_metadata_image_and_thumbnail(snapshot_api_client):
     metadata = snapshot_api_client.get("/api/detections/metadata/0").get_json()
     annotated_image_response = snapshot_api_client.get("/api/image/0?threshold=0.5")

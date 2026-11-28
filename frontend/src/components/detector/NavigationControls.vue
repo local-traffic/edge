@@ -26,6 +26,8 @@
       severity="secondary"
       @click="$emit('select', currentIndex + 1)"
     />
+
+    <slot />
   </div>
   </div>
 </template>

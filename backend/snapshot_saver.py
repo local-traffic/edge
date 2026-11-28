@@ -205,11 +205,14 @@ def save_snapshot_with_metadata(
     return meta_path
 
 
+def detection_time_sort_key(metadata_path: str):
+    """Day from the directory YYYYMMDD-zone, then time from the filename HHMMSS.micro,..."""
+    return os.path.basename(os.path.dirname(metadata_path)).split("-", 1)[0], os.path.basename(metadata_path)
+
+
 def list_detection_metadata_paths(base_dir: str = SNAPSHOT_BASE_DIR) -> List[str]:
-    """Metadata files of stored detections, oldest first: day from the directory, then time from the filename."""
-    metadata_paths = glob.glob(os.path.join(base_dir, "*", "*.yaml"))
-    return sorted(metadata_paths, key=lambda path: (os.path.basename(os.path.dirname(path)).split("-", 1)[0],
-                                                     os.path.basename(path)))
+    """Metadata files of stored detections, oldest first."""
+    return sorted(glob.glob(os.path.join(base_dir, "*", "*.yaml")), key=detection_time_sort_key)
 
 
 def detection_file_paths(metadata_path: str) -> List[str]:

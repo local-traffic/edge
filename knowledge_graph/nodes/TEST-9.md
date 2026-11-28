@@ -42,6 +42,7 @@ links:
 - to: SR-138
   type: verifies
 sources:
+- code:repo:tests/test_web_api.py#test_detections_are_listed_oldest_or_newest_first_across_zones
 - code:repo:tests/test_web_api.py#test_max_stored_detections_is_saved_and_the_oldest_are_deleted
 - code:repo:tests/test_web_api.py#test_detections_are_capped_at_half_of_the_space_free_for_them
 - code:repo:tests/test_web_api.py#test_create_zone_with_existing_name_is_conflict

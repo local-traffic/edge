@@ -27,7 +27,7 @@ from .tailscale_access import TailscaleCli, register_tailscale_routes
 from .coco_classes import COCO_CLASSES
 from werkzeug.serving import make_server
 
-from .snapshot_saver import delete_oldest_detections, describe_detection_storage
+from .snapshot_saver import delete_oldest_detections, describe_detection_storage, detection_time_sort_key
 from .video_utils import SAVED_CLIP_LIMIT, delete_clips_beyond_limit, list_saved_clip_paths, save_jpeg_clip
 from .decibel_meter import AudioDeviceInfo, DecibelMeter, DummyDecibelMeter, list_input_devices
 
@@ -540,6 +540,7 @@ class WebStreamer:
             class_filter = request.args.get('class_name', default=None, type=str)
             zone_filter = request.args.get('zone_name', default=None, type=str)
             event_type_filter = request.args.get('event_type', default=None, type=str)
+            is_newest_first = request.args.get('newest_first') == 'true'
             limit = request.args.get('limit', default=50, type=int)
             offset = request.args.get('offset', default=0, type=int)
 
@@ -585,6 +586,8 @@ class WebStreamer:
                     logger.warning("Error parsing %s: %s", yaml_path, e)
                     continue
 
+            detections.sort(key=lambda detection: detection_time_sort_key(self._snapshot_yamls[detection['index']]),
+                            reverse=is_newest_first)
             total = len(detections)
             paginated = detections[offset:offset + limit]
 

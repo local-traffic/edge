@@ -25,6 +25,8 @@ links:
   type: verifies
 - to: SR-138
   type: verifies
+- to: SR-16
+  type: verifies
 sources:
 - code:repo:tests/ui/test_web_ui.py#test_detections_page_shows_how_many_detections_are_kept
 - code:repo:tests/ui/test_web_ui.py#test_zones_page_lists_zones_from_config_and_has_the_editing_tools
