@@ -7,7 +7,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 Real-time vehicle traffic detection system using YOLO/RF-DETR models with support for both PC (receiving video stream) and Raspberry Pi (direct camera capture). The system tracks vehicles, detects zone crossings, records events, and stores statistics in PostgreSQL and other backends.
 Project has pyinfra deployment scripts
 
-Knowledge graph of this project: see knowledge_graph/AGENTS.md (run: uv run --project tools/whylight wl outline).
+Knowledge graph of this project: `../knowledge_graph/AGENTS.md` in the umbrella repo `local-traffic/` (run from here:
+`uv run --project ../tools/whylight wl outline`). Graph changes are committed in the umbrella repo, on a branch
+with the same name as the edge branch.
 
 
 ## 2. Naming Conventions (STRICT)

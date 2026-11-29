@@ -1,6 +1,6 @@
 """End-to-end test of server reporting: the edge counts a test video and reports to a local server.
 
-Starts the localtraffic.live server from server/ (needs its Postgres container: server/scripts/dev.sh db), creates
+Starts the localtraffic.live server from ../server/ (needs its Postgres container: ../server/scripts/dev.sh db), creates
 an owner and a pairing code, runs the edge headless on a looping test video in test_results/server_e2e/, pairs it
 through the edge API like the /server page does, then waits until a zone set, a snapshot and count buckets reached
 the server and compares every bucket with the events in the edge's own traffic_stats.db.
@@ -28,7 +28,7 @@ from pathlib import Path
 import requests
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-SERVER_DIR = REPO_ROOT / "server"
+SERVER_DIR = REPO_ROOT.parent / "server"
 RUN_DIR = REPO_ROOT / "test_results" / "server_e2e"
 SERVER_PORT = 8077
 EDGE_PORT = 9193
