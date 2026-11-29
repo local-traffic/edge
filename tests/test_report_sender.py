@@ -6,6 +6,7 @@ from backend.events.event_manager import Event
 from backend.server_report.bucket_accumulator import ClosedBucket, TrafficBucketAccumulator, ZoneSetActivation
 from backend.server_report.report_sender import (
     MAX_ZONE_SETS_PER_REQUEST,
+    AlreadyPaired,
     QueuedBucket,
     ServerReportSender,
     next_send_slot,
@@ -175,6 +176,28 @@ def test_unpaired_device_sends_nothing_and_keeps_nothing(tmp_path, fake_server, 
     assert fake_server.received_reports == []
     assert idle_sender.queued_buckets == []
     assert idle_sender.bucket_accumulator.window_tallies == {}
+
+
+def test_pairing_sends_zone_set_and_snapshot_on_the_next_pass(tmp_path, fake_server, zone_source):
+    unpaired_link = ServerLink(tmp_path, http_session=fake_server.session())
+    pairing_sender = ServerReportSender(unpaired_link, TrafficBucketAccumulator(zone_source))
+    read_frames(pairing_sender, WINDOW_START, 0, 1)
+    pairing_sender.run_once(WINDOW_START + 1)
+
+    pairing_sender.pair("https://localtraffic.test/pair/K7M4-Q2XP")
+    pairing_sender.run_once(WINDOW_START + 2)
+
+    assert [len(report.report_body["zone_sets"]) for report in fake_server.reports_to("buckets")] == [1]
+    assert len(fake_server.reports_to("snapshots")) == 1
+
+
+def test_second_pairing_is_refused_without_asking_the_server(report_sender, fake_server):
+    pair_requests_before = len(fake_server.reports_to("pair"))
+
+    with pytest.raises(AlreadyPaired):
+        report_sender.pair("https://localtraffic.test/pair/X")
+
+    assert len(fake_server.reports_to("pair")) == pair_requests_before
 
 
 def test_snapshot_is_sent_at_the_first_slot_after_a_zone_change_and_after_a_day(report_sender, fake_server, zone_source):

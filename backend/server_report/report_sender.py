@@ -11,7 +11,19 @@ from backend.server_report.bucket_accumulator import (
     ZoneSetActivation,
     format_utc_seconds,
 )
-from backend.server_report.server_link import ServerLink, ServerLinkStatus, ServerUnreachable, describe_rejection
+from backend.server_report.server_link import (
+    PairingFailure,
+    ServerLink,
+    ServerLinkState,
+    ServerLinkStatus,
+    ServerUnreachable,
+    describe_rejection,
+)
+
+
+class AlreadyPaired(PairingFailure):
+    pass
+
 
 MAX_BUCKETS_PER_REQUEST = 288
 MAX_ZONE_SETS_PER_REQUEST = 50
@@ -95,13 +107,14 @@ class ServerReportSender:
         return self.server_link.is_paired and self.server_link.state.status == ServerLinkStatus.ACTIVE
 
     def run_once(self, now: float) -> None:
-        if now < self.next_send_at:
-            return
-        self.next_send_at = next_send_slot(
-            now, send_offset_s(self.server_link.state.device_id, self.send_interval_s), self.send_interval_s
-        )
-        closed_buckets = self.bucket_accumulator.pop_closed_buckets(now)
+        """Under the queue lock, so a pairing in between can't have its reset of the send slot overwritten."""
         with self.queue_lock:
+            if now < self.next_send_at:
+                return
+            self.next_send_at = next_send_slot(
+                now, send_offset_s(self.server_link.state.device_id, self.send_interval_s), self.send_interval_s
+            )
+            closed_buckets = self.bucket_accumulator.pop_closed_buckets(now)
             if not self.server_link.is_paired:
                 self.queued_buckets = []
                 return
@@ -164,6 +177,16 @@ class ServerReportSender:
         if snapshot_answer.status_code == 200:
             self.last_snapshot_at = now
             self.snapshot_zone_set_hash = zone_set_hash
+
+    def pair(self, pairing_input: str) -> ServerLinkState:
+        """The next pass sends the zone set and the snapshot instead of waiting for the slot set while unpaired.
+        Under the queue lock, so two pairing requests at once can't both register the device."""
+        with self.queue_lock:
+            if self.server_link.is_paired:
+                raise AlreadyPaired("already paired, unpair first")
+            link_state = self.server_link.pair(pairing_input)
+            self.next_send_at = 0.0
+            return link_state
 
     def unpair(self) -> None:
         """Under the queue lock, so a send in progress can't write the link state back or read the deleted token."""

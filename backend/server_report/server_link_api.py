@@ -2,7 +2,7 @@ from dataclasses import asdict
 
 from flask import Flask, jsonify, request
 
-from backend.server_report.report_sender import ServerReportSender
+from backend.server_report.report_sender import AlreadyPaired, ServerReportSender
 from backend.server_report.server_link import PairingFailure
 
 
@@ -28,10 +28,10 @@ def register_server_link_routes(app: Flask, server_report_sender: ServerReportSe
         pairing_link = (request.get_json(silent=True) or {}).get("pairing_link", "").strip()
         if not pairing_link:
             return jsonify({"error": "paste the pairing link or code from the website"}), 400
-        if server_report_sender.server_link.is_paired:
-            return jsonify({"error": "already paired, unpair first"}), 409
         try:
-            link_state = server_report_sender.server_link.pair(pairing_link)
+            link_state = server_report_sender.pair(pairing_link)
+        except AlreadyPaired as already_paired:
+            return jsonify({"error": str(already_paired)}), 409
         except PairingFailure as pairing_failure:
             return jsonify({"error": str(pairing_failure)}), 400
         return jsonify(asdict(link_state))
