@@ -9,7 +9,8 @@ Project has pyinfra deployment scripts
 
 Knowledge graph of this project: `../knowledge_graph/AGENTS.md` in the umbrella repo `local-traffic/` (run from here:
 `uv run --project ../tools/whylight wl outline`). Graph changes are committed in the umbrella repo, on a branch
-with the same name as the edge branch.
+with the same name as the edge branch. The device ↔ server contracts (`report_api_v1.md`, `pairing.md`,
+`zone_lifecycle.md`) are in `../docs/`, the edge → server e2e test in `../e2e/`.
 
 
 ## 2. Naming Conventions (STRICT)
