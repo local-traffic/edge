@@ -262,6 +262,20 @@ def test_perspective_is_saved_and_deleted(api_client, zone_config_path):
     assert api_client.get("/api/perspective").get_json()["enabled"] is False
 
 
+def test_speed_is_measured_after_perspective_is_saved_and_not_after_delete(zone_config_path):
+    web_streamer = new_web_streamer(zone_config_path)
+    api_client = web_streamer._create_app().test_client()
+    track_points = [{"x": 100 + 20 * index, "y": 360, "time": 0.1 * index} for index in range(6)]
+    speed_calculator = web_streamer.track_manager.speed_calculator
+    assert not speed_calculator.calculate(track_points, 1280, 720).is_valid
+
+    api_client.post("/api/perspective", json=CALIBRATION)
+    assert speed_calculator.calculate(track_points, 1280, 720).is_valid
+
+    api_client.delete("/api/perspective")
+    assert not speed_calculator.calculate(track_points, 1280, 720).is_valid
+
+
 def test_perspective_with_three_corners_or_missing_edge_is_rejected(api_client):
     three_corners = {**CALIBRATION, "corners": CALIBRATION["corners"][:3]}
     missing_bottom_edge = {**CALIBRATION, "edge_lengths": {"top": 10.0, "left": 15.0}}

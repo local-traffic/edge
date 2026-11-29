@@ -28,7 +28,6 @@ from .events.event_broadcaster import EventBroadcaster
 from .events.zone_count_report import ZoneCountReport
 from .tracker_utils import BoxmotTrackerWrapper, ByteTrackTrackerWrapper
 from .track_manager import TrackManager
-from .speed_calculator import SpeedCalculator
 from .decibel_meter import DecibelMeter, DummyDecibelMeter, ThreadedDecibelMeter
 from .app_config import load_yaml_config
 from .server_report.bucket_accumulator import TrafficBucketAccumulator
@@ -374,10 +373,6 @@ def setup_pipeline(config: ProcessingConfig, video_source: BaseVideoSource):
 
     zone_manager = ZoneManager(event_manager, track_manager, config_data, config_path, video_source=video_source)
 
-    # Initialize speed calculator if perspective calibration available
-    if zone_manager.get_perspective_transform():
-        track_manager.speed_calculator = SpeedCalculator(zone_manager.transform_point_to_world)
-
     # Recording components
     ring_buffer = VideoRingBuffer(buffer_duration=config.buffer_size, fps=fps)
     clip_buffer = JpegClipBuffer(buffer_duration=config.clip_buffer, fps=fps) if config.web_stream else None
@@ -540,7 +535,7 @@ def process_frame(
     for completer_track_id in completed_track_ids:
         track = track_manager.get_completed_track(completer_track_id)
 
-        if track_manager.speed_calculator:
+        if zone_manager.get_perspective_transform():
             final_speed = track_manager.speed_calculator.calculate(
                 track['points'], frame_width, frame_height
             )
@@ -564,8 +559,7 @@ def process_frame(
         class_name = COCO_CLASSES.get(class_id, "unknown")
         label = f"#{completer_track_id} {class_name} {confidence:.2f}"
 
-        # Add speed if available
-        if track_manager.speed_calculator:
+        if zone_manager.get_perspective_transform():
             track = track_manager.get_track_with_speed(
                 int(completer_track_id), frame_width, frame_height
             )

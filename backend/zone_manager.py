@@ -9,6 +9,7 @@ from .zones import ZoneWrapper, LineZoneWrapper, PolygonZoneWrapper
 from .events.event_manager import EventManager, SpeedMeasurement
 from .app_config import save_yaml_config
 from .snapshot_saver import DEFAULT_MAX_STORED_DETECTIONS
+from .speed_calculator import SpeedCalculator
 
 
 class ZoneManager:
@@ -23,6 +24,7 @@ class ZoneManager:
         self.perspective_transform = config_data.get('perspective_transform', {})
         self.detection_settings = config_data.get('detection_settings', {})
         self.noise_measurement = config_data.get('noise_measurement', {})
+        self.track_manager.speed_calculator = SpeedCalculator(self.transform_point_to_world)
 
         if self.video_source and hasattr(self.video_source, 'set_af_window'):
             af_window = self.camera_settings.get('af_window')
@@ -40,7 +42,7 @@ class ZoneManager:
         frame_height: int
     ) -> SpeedMeasurement:
         """Get speed measurement for a tracker."""
-        if not self.track_manager.speed_calculator:
+        if not self.perspective_transform:
             return SpeedMeasurement(is_valid=False, comment='no perspective calibration')
 
         track = self.track_manager.get_track_with_speed(
