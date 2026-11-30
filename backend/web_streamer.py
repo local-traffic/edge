@@ -29,6 +29,7 @@ from werkzeug.serving import make_server
 
 from .snapshot_saver import delete_oldest_detections, describe_detection_storage, detection_time_sort_key
 from .video_utils import SAVED_CLIP_LIMIT, delete_clips_beyond_limit, list_saved_clip_paths, save_jpeg_clip
+from .zone_manager import ZoneConflict, ZoneNotFound, ZoneRejected
 from .decibel_meter import AudioDeviceInfo, DecibelMeter, DummyDecibelMeter, list_input_devices
 
 logger = logging.getLogger(__name__)
@@ -306,46 +307,41 @@ class WebStreamer:
             zones = self.zone_manager.get_zones_config()
             return jsonify({"zones": zones})
 
+        def zone_failure_response(zone_failure: Exception):
+            if isinstance(zone_failure, ZoneNotFound):
+                return jsonify({"error": "Zone not found"}), 404
+            if isinstance(zone_failure, ZoneConflict):
+                return jsonify({"error": str(zone_failure)}), 409
+            return jsonify({"error": str(zone_failure)}), 400
+
         @app.route('/api/zones', methods=['POST'])
         def create_zone():
-            zone_config = request.get_json()
-            if not zone_config:
+            zone_config = request.get_json(silent=True)
+            if not isinstance(zone_config, dict):
                 return jsonify({"error": "Invalid zone configuration"}), 400
-
-            required = ['name', 'type', 'geometry']
-            if not all(field in zone_config for field in required):
-                return jsonify({"error": f"Missing required fields: {required}"}), 400
-
-            existing = [z for z in self.zone_manager.zones if z.name == zone_config['name']]
-            if existing:
-                return jsonify({"error": "Zone with this name already exists"}), 409
-
-            self.zone_manager.add_zone(zone_config, save=True)
+            try:
+                self.zone_manager.add_zone(zone_config, save=True)
+            except ZoneRejected as zone_rejection:
+                return zone_failure_response(zone_rejection)
             return jsonify({"success": True, "zone": zone_config}), 201
 
         @app.route('/api/zones/<name>', methods=['PUT'])
         def update_zone(name):
-            zone_config = request.get_json()
-            if not zone_config:
+            zone_config = request.get_json(silent=True)
+            if not isinstance(zone_config, dict):
                 return jsonify({"error": "Invalid zone configuration"}), 400
-
-            existing = [z for z in self.zone_manager.zones if z.name == name]
-            if not existing:
-                return jsonify({"error": "Zone not found"}), 404
-            new_name = zone_config.get("name", name)
-            if new_name != name and any(z.name == new_name for z in self.zone_manager.zones):
-                return jsonify({"error": "Zone with this name already exists"}), 409
-
-            self.zone_manager.update_zone(name, zone_config)
+            try:
+                self.zone_manager.update_zone(name, zone_config)
+            except (ZoneRejected, ZoneNotFound) as zone_failure:
+                return zone_failure_response(zone_failure)
             return jsonify({"success": True, "zone": zone_config})
 
         @app.route('/api/zones/<name>', methods=['DELETE'])
         def delete_zone(name):
-            existing = [z for z in self.zone_manager.zones if z.name == name]
-            if not existing:
-                return jsonify({"error": "Zone not found"}), 404
-
-            self.zone_manager.delete_zone(name)
+            try:
+                self.zone_manager.delete_zone(name)
+            except ZoneNotFound as zone_not_found:
+                return zone_failure_response(zone_not_found)
             return jsonify({"success": True, "message": f"Zone '{name}' deleted"})
 
     def _register_config_routes(self, app):

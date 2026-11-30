@@ -16,7 +16,7 @@ from backend.snapshot_saver import delete_oldest_detections, detection_size_byte
 from backend.track_manager import TrackManager
 from backend.video_utils import JpegClipBuffer
 from backend.web_streamer import WebStreamer
-from backend.zone_manager import ZoneManager
+from backend.zone_manager import MAX_POINTS_PER_ZONE, MAX_ZONES_PER_DEVICE, ZoneManager
 
 MAIN_CROSSING_ZONE = {"name": "Main Crossing", "type": "line", "geometry": [[0.5, 0.0], [0.5, 1.0]]}
 ROAD_POLYGON_ZONE = {"name": "Road polygon", "type": "polygon", "geometry": [[0, 0], [0.5, 0], [0.5, 1], [0, 1]]}
@@ -64,6 +64,56 @@ def test_create_zone_with_existing_name_is_conflict(api_client):
     assert api_client.post("/api/zones", json=MAIN_CROSSING_ZONE).status_code == 409
 
 
+def numbered_line_zones(zone_count: int) -> list[dict]:
+    return [MAIN_CROSSING_ZONE | {"name": f"Line {zone_number:02}"} for zone_number in range(zone_count)]
+
+
+def test_zone_beyond_the_zone_limit_is_conflict(api_client, zone_config_path):
+    for line_zone in numbered_line_zones(MAX_ZONES_PER_DEVICE - 1):
+        assert api_client.post("/api/zones", json=line_zone).status_code == 201
+
+    over_limit_response = api_client.post("/api/zones", json=ROAD_POLYGON_ZONE)
+
+    assert over_limit_response.status_code == 409
+    assert over_limit_response.get_json()["error"] == f"At most {MAX_ZONES_PER_DEVICE} zones per device"
+    assert len(saved_zone_names(zone_config_path)) == MAX_ZONES_PER_DEVICE
+
+
+def test_zones_beyond_the_zone_limit_in_the_config_file_are_skipped(zone_config_path):
+    zone_config_path.write_text(yaml.safe_dump({"zones": numbered_line_zones(MAX_ZONES_PER_DEVICE + 5)}))
+
+    zones = new_web_streamer(zone_config_path)._create_app().test_client().get("/api/zones").get_json()["zones"]
+
+    assert [zone["name"] for zone in zones] == [zone["name"] for zone in numbered_line_zones(MAX_ZONES_PER_DEVICE)]
+
+
+def test_the_config_file_is_saved_with_the_loaded_zones_only(zone_config_path):
+    zone_config_path.write_text(yaml.safe_dump({"zones": numbered_line_zones(MAX_ZONES_PER_DEVICE + 2)}))
+    api_client = new_web_streamer(zone_config_path)._create_app().test_client()
+
+    assert api_client.delete("/api/zones/Line 00").status_code == 200
+
+    line_zone_names = [zone["name"] for zone in numbered_line_zones(MAX_ZONES_PER_DEVICE)]
+    assert saved_zone_names(zone_config_path) == line_zone_names[1:]
+
+
+@pytest.mark.parametrize("invalid_zone", [
+    MAIN_CROSSING_ZONE | {"name": "Three point line", "geometry": [[0, 0], [0.5, 0.5], [1, 1]]},
+    ROAD_POLYGON_ZONE | {"geometry": [[0, 0], [1, 0]]},
+    ROAD_POLYGON_ZONE | {"geometry": [[index / MAX_POINTS_PER_ZONE, 0.5] for index in range(MAX_POINTS_PER_ZONE + 1)]},
+    ROAD_POLYGON_ZONE | {"geometry": [[0, 0], [1.2, 0], [1, 1]]},
+    ROAD_POLYGON_ZONE | {"type": "circle"},
+    ROAD_POLYGON_ZONE | {"name": ""},
+    ROAD_POLYGON_ZONE | {"name": "x" * 101},
+])
+def test_create_zone_the_server_would_reject_is_bad_request(api_client, zone_config_path, invalid_zone):
+    create_response = api_client.post("/api/zones", json=invalid_zone)
+
+    assert create_response.status_code == 400
+    assert create_response.get_json()["error"]
+    assert saved_zone_names(zone_config_path) == ["Main Crossing"]
+
+
 def test_create_zone_without_geometry_is_bad_request(api_client):
     assert api_client.post("/api/zones", json={"name": "No geometry", "type": "line"}).status_code == 400
 
@@ -74,6 +124,21 @@ def test_update_zone_changes_geometry(api_client):
     assert api_client.put("/api/zones/Main Crossing", json=moved_line).status_code == 200
     zones = api_client.get("/api/zones").get_json()["zones"]
     assert zones[0]["geometry"] == [[0.2, 0.0], [0.2, 1.0]]
+
+
+def test_update_zone_by_id_changes_it(api_client):
+    zone_id = api_client.get("/api/zones").get_json()["zones"][0]["id"]
+
+    assert api_client.put(f"/api/zones/{zone_id}", json={"name": "Renamed crossing"}).status_code == 200
+    assert [zone["name"] for zone in api_client.get("/api/zones").get_json()["zones"]] == ["Renamed crossing"]
+
+
+def test_update_zone_with_invalid_geometry_changes_nothing(api_client, zone_config_path):
+    update_response = api_client.put("/api/zones/Main Crossing", json={"type": "polygon", "geometry": [[0, 0], [1, 1]]})
+
+    assert update_response.status_code == 400
+    assert yaml.safe_load(zone_config_path.read_text())["zones"][0]["geometry"] == MAIN_CROSSING_ZONE["geometry"]
+    assert api_client.get("/api/zones").get_json()["zones"][0]["type"] == "line"
 
 
 def test_update_unknown_zone_is_not_found(api_client):
@@ -95,6 +160,10 @@ def test_duplicate_zone_name_in_the_config_file_is_skipped(zone_config_path):
     zones = new_web_streamer(zone_config_path)._create_app().test_client().get("/api/zones").get_json()["zones"]
 
     assert [zone["name"] for zone in zones] == ["Main Crossing"]
+
+
+def test_delete_unknown_zone_is_not_found(api_client):
+    assert api_client.delete("/api/zones/Unknown").status_code == 404
 
 
 def test_delete_zone_removes_it_from_the_config_file(api_client, zone_config_path):

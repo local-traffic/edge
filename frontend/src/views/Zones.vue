@@ -1,6 +1,6 @@
 <template>
   <div class="card">
-    <Message v-if="error" severity="error" :closable="false">
+    <Message v-if="error" severity="error" :closable="false" class="mb-4">
       {{ error }}
     </Message>
 

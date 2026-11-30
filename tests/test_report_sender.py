@@ -5,6 +5,7 @@ from fake_report_server import FakeReportServer
 from backend.events.event_manager import Event
 from backend.server_report.bucket_accumulator import ClosedBucket, TrafficBucketAccumulator, ZoneSetActivation
 from backend.server_report.report_sender import (
+    MAX_BUCKETS_PER_REQUEST,
     MAX_ZONE_SETS_PER_REQUEST,
     AlreadyPaired,
     QueuedBucket,
@@ -14,6 +15,7 @@ from backend.server_report.report_sender import (
     take_request_buckets,
 )
 from backend.server_report.server_link import ServerLink, ServerLinkStatus
+from backend.zone_manager import MAX_ZONES_PER_DEVICE
 
 WINDOW_START = 1_793_889_000  # 2026-11-05T14:30:00Z
 WINDOW_CLOSED_AT = WINDOW_START + 300 + 60
@@ -230,13 +232,18 @@ def test_unpairing_drops_waiting_buckets_and_the_token(report_sender, fake_serve
 def test_rename_in_a_backlog_never_sends_an_older_zone_set_after_a_newer_one(
     report_sender, fake_server, zone_source, capsys
 ):
-    zone_source.zones_config = [MAIN_ZONE | {"name": f"Zone {index:03}"} for index in range(400)]
-    read_frames(report_sender, WINDOW_START, 0, 100)
-    # the last zone by name, only in the older zone set, falls behind the 288 cut; its new name sorts first
+    zone_source.zones_config = [MAIN_ZONE | {"name": f"Zone {index:02}"} for index in range(MAX_ZONES_PER_DEVICE)]
+    backlog_window_count = MAX_BUCKETS_PER_REQUEST // MAX_ZONES_PER_DEVICE
+    for window_index in range(backlog_window_count):
+        read_frames(report_sender, WINDOW_START + window_index * 300)
+    last_window_start = WINDOW_START + backlog_window_count * 300
+    read_frames(report_sender, last_window_start, 0, 100)
+    # in the last window the last zone by name, only in the older zone set, falls behind the 288 cut; its new name
+    # sorts first
     zone_source.zones_config = [MAIN_ZONE | {"name": "A renamed"}] + zone_source.zones_config[:-1]
-    read_frames(report_sender, WINDOW_START, 100, 300)
+    read_frames(report_sender, last_window_start, 100, 300)
 
-    send_at_the_slot_after(report_sender, WINDOW_CLOSED_AT)
+    send_at_the_slot_after(report_sender, last_window_start + 300 + 60)
 
     bucket_answers = [report.report_body for report in fake_server.reports_to("buckets")]
     assert len(bucket_answers) == 2

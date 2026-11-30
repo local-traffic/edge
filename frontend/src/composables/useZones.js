@@ -53,7 +53,7 @@ export function useZones() {
       await fetchZones() // Refresh zones list
       return true
     } catch (err) {
-      error.value = 'Failed to create zone'
+      error.value = err.response?.data?.error || 'Failed to create zone'
       console.error('Error creating zone:', err)
       return false
     } finally {
@@ -75,7 +75,7 @@ export function useZones() {
       await fetchZones()
       return true
     } catch (err) {
-      error.value = 'Failed to update zone'
+      error.value = err.response?.data?.error || 'Failed to update zone'
       console.error('Error updating zone:', err)
       return false
     } finally {
@@ -99,7 +99,7 @@ export function useZones() {
       }
       return true
     } catch (err) {
-      error.value = 'Failed to delete zone'
+      error.value = err.response?.data?.error || 'Failed to delete zone'
       console.error('Error deleting zone:', err)
       return false
     } finally {

@@ -1,3 +1,6 @@
+import logging
+import threading
+
 import cv2
 import numpy as np
 import supervision as sv
@@ -10,6 +13,47 @@ from .events.event_manager import EventManager, SpeedMeasurement
 from .app_config import save_yaml_config
 from .snapshot_saver import DEFAULT_MAX_STORED_DETECTIONS
 from .speed_calculator import SpeedCalculator
+
+# The device's own limit, well below the server's 100 zones per zone set (RPT-ZON-1).
+MAX_ZONES_PER_DEVICE = 20
+# The server's limits for one zone (RPT-ZON-1); a zone over them would make every report of its zone set rejected.
+MAX_POINTS_PER_ZONE = 100
+MAX_ZONE_NAME_LENGTH = 100
+
+logger = logging.getLogger(__name__)
+
+
+class ZoneRejected(ValueError):
+    """The device does not accept this zone configuration; the message says why."""
+
+
+class ZoneConflict(ZoneRejected):
+    """The zone is valid on its own but not next to the device's other zones (used name, device full)."""
+
+
+class ZoneNotFound(LookupError):
+    pass
+
+
+def check_zone_geometry(zone_cfg: dict) -> None:
+    name = zone_cfg['name']
+    zone_type = zone_cfg.get('type')
+    if zone_type not in ('line', 'polygon'):
+        raise ZoneRejected(f"Unknown zone type '{zone_type}' for '{name}'")
+    geometry = zone_cfg.get('geometry')
+    if not isinstance(geometry, list) or not all(is_normalized_point(point) for point in geometry):
+        raise ZoneRejected(f"Zone '{name}' geometry must be a list of [x, y] points with 0 <= x, y <= 1")
+    if zone_type == 'line' and len(geometry) != 2:
+        raise ZoneRejected(f"Line zone '{name}' must have exactly 2 points")
+    if zone_type == 'polygon' and not 3 <= len(geometry) <= MAX_POINTS_PER_ZONE:
+        raise ZoneRejected(f"Polygon zone '{name}' must have 3 to {MAX_POINTS_PER_ZONE} points")
+
+
+def is_normalized_point(point) -> bool:
+    return (
+        isinstance(point, (list, tuple)) and len(point) == 2
+        and all(isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value <= 1 for value in point)
+    )
 
 
 class ZoneManager:
@@ -32,8 +76,13 @@ class ZoneManager:
                 print(f"Applying saved AfWindow: {af_window}")
                 self.video_source.set_af_window(tuple(af_window))
 
+        # Zone changes come from web requests on several threads; check and change under one lock.
+        self._zones_lock = threading.RLock()
         for zone_cfg in config_data.get('zones', []):
-            self.add_zone(zone_cfg, save=False)
+            try:
+                self.add_zone(zone_cfg, save=False)
+            except ZoneRejected as zone_rejection:
+                logger.warning("Skipping zone of %s, the next save drops it: %s", config_path, zone_rejection)
 
     def get_speed_measurement(
         self,
@@ -67,75 +116,84 @@ class ZoneManager:
             }
         return None
 
-    def add_zone(self, zone_cfg, save=True):
+    def check_zone_config(self, zone_cfg: dict, replacing: Optional[ZoneWrapper] = None) -> None:
+        """Raise ZoneRejected unless the device accepts zone_cfg next to its other zones.
+
+        replacing is the zone an update changes; it counts neither against the limit nor as a used name.
+        """
+        self._check_zone_name(zone_cfg.get('name'), replacing)
+        if replacing is None and len(self.zones) >= MAX_ZONES_PER_DEVICE:
+            raise ZoneConflict(f"At most {MAX_ZONES_PER_DEVICE} zones per device")
+        check_zone_geometry(zone_cfg)
+
+    def _check_zone_name(self, name, replacing: Optional[ZoneWrapper]) -> None:
+        if not isinstance(name, str) or not name.strip():
+            raise ZoneRejected("Zone name must not be empty")
+        if len(name) > MAX_ZONE_NAME_LENGTH:
+            raise ZoneRejected(f"Zone name must be at most {MAX_ZONE_NAME_LENGTH} characters")
+        if any(zone.name == name for zone in self.zones if zone is not replacing):
+            raise ZoneConflict("Zone with this name already exists")
+
+    def _build_zone(self, zone_cfg: dict) -> ZoneWrapper:
         name = zone_cfg['name']
-        if any(zone.name == name for zone in self.zones):
-            print(f"Warning: Zone name '{name}' is used twice; zones are identified by name. Skipping.")
-            return
-        z_type = zone_cfg['type']
-        coords = zone_cfg.get('geometry')
+        coords = zone_cfg['geometry']
         trigger_classes = zone_cfg.get('trigger_classes')
         store_picture = zone_cfg.get('store_picture', False)
         z_id = zone_cfg.get('id')
-
-        zone = None
-        if z_type == 'line':
-            if len(coords) != 2:
-                print(f"Warning: Line zone '{name}' must have exactly 2 points. Skipping.")
-                return
+        if zone_cfg['type'] == 'line':
             zone = LineZoneWrapper(name, coords[0], coords[1], trigger_classes, store_picture, z_id)
-        elif z_type == 'polygon':
-            zone = PolygonZoneWrapper(name, coords, trigger_classes, store_picture, z_id)
         else:
-            print(f"Warning: Unknown zone type '{z_type}' for '{name}'. Skipping.")
-            return
-
+            zone = PolygonZoneWrapper(name, coords, trigger_classes, store_picture, z_id)
         zone.zone_manager = self
-        self.zones.append(zone)
+        return zone
 
-        if save:
-            self.save_config()
+    def _find_zone(self, identifier) -> Optional[ZoneWrapper]:
+        # By ID first, then by name
+        for z in self.zones:
+            if str(z.id) == str(identifier):
+                return z
+        for z in self.zones:
+            if z.name == identifier:
+                return z
+        return None
+
+    def add_zone(self, zone_cfg, save=True):
+        """Add a zone. Raises ZoneRejected (ZoneConflict for a used name or a full device) and then adds nothing."""
+        with self._zones_lock:
+            self.check_zone_config(zone_cfg)
+            self.zones.append(self._build_zone(zone_cfg))
+            if save:
+                self.save_config()
 
     def delete_zone(self, name):
-        self.zones = [z for z in self.zones if z.name != name]
-        self.save_config()
+        with self._zones_lock:
+            if not any(z.name == name for z in self.zones):
+                raise ZoneNotFound(f"Zone '{name}' not found")
+            self.zones = [z for z in self.zones if z.name != name]
+            self.save_config()
 
     def update_zone(self, identifier, zone_config):
-        target_zone = None
+        """Change a zone by ID or name; fields left out of zone_config stay as they are.
 
-        # Try to find by ID first (if identifier looks like UUID or zone has ID)
-        for z in self.zones:
-            if hasattr(z, 'id') and str(z.id) == str(identifier):
-                target_zone = z
-                break
+        Raises ZoneNotFound, or ZoneRejected and then changes nothing.
+        """
+        with self._zones_lock:
+            target_zone = self._find_zone(identifier)
+            if target_zone is None:
+                raise ZoneNotFound(f"Zone '{identifier}' not found")
+            new_config = target_zone.to_dict() | zone_config
+            self.check_zone_config(new_config, replacing=target_zone)
 
-        # Fallback to name search
-        if not target_zone:
-            for z in self.zones:
-                if z.name == identifier:
-                    target_zone = z
-                    break
-
-        if target_zone:
-            if target_zone.to_dict()['type'] == zone_config['type']:
-                target_zone.name = zone_config.get('name', target_zone.name)
-                target_zone.trigger_classes = zone_config.get(
-                    'trigger_classes',
-                    target_zone.trigger_classes
-                )
-                target_zone.store_picture = zone_config.get(
-                    'store_picture',
-                    target_zone.store_picture
-                )
+            if target_zone.to_dict()['type'] == new_config['type']:
+                target_zone.name = new_config['name']
+                target_zone.trigger_classes = new_config['trigger_classes']
+                target_zone.store_picture = new_config['store_picture']
                 if 'geometry' in zone_config:
                     target_zone.update_geometry(zone_config['geometry'])
-                self.save_config()
-                return
             else:
-                # Type changed, recreate
-                self.delete_zone(target_zone.name)
-                self.add_zone(zone_config)
-                return
+                # Type changed, recreate in the same place
+                self.zones[self.zones.index(target_zone)] = self._build_zone(new_config)
+            self.save_config()
 
     def get_zones_config(self):
         return [z.to_dict() for z in self.zones]
