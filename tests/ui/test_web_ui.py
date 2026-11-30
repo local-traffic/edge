@@ -1,19 +1,49 @@
 import re
+import time
 
 import pytest
 from playwright.sync_api import expect
 
 pytestmark = pytest.mark.ui
 
+API_QUIET_SECONDS = 0.3  # shorter than the fastest poll of the pages (metrics, every 500 ms)
+API_ANSWER_TIMEOUT_SECONDS = 15
+
 PAGE_PATHS = ["/stream", "/zones", "/detections", "/tracks", "/statistics", "/calibration", "/server", "/clips", "/about", "/style-guide"]
+
+
+def track_api_requests_in_flight(page):
+    """Fetch/XHR requests of the page not answered yet, and the time the last one started (the video stream and
+    the event stream never finish, so they are not tracked)."""
+    api_traffic = {"requests_in_flight": set(), "last_start": time.monotonic()}
+
+    def on_request_started(request):
+        if request.resource_type in ("fetch", "xhr"):
+            api_traffic["requests_in_flight"].add(request)
+            api_traffic["last_start"] = time.monotonic()
+
+    page.on("request", on_request_started)
+    page.on("requestfinished", lambda request: api_traffic["requests_in_flight"].discard(request))
+    page.on("requestfailed", lambda request: api_traffic["requests_in_flight"].discard(request))
+    return api_traffic
+
+
+def wait_until_api_requests_answered(page, api_traffic):
+    """Waits until no API request is in flight and none started for API_QUIET_SECONDS."""
+    deadline = time.monotonic() + API_ANSWER_TIMEOUT_SECONDS
+    while api_traffic["requests_in_flight"] or time.monotonic() - api_traffic["last_start"] < API_QUIET_SECONDS:
+        unanswered_urls = [request.url for request in api_traffic["requests_in_flight"]]
+        assert time.monotonic() < deadline, f"API requests unanswered: {unanswered_urls}"
+        page.wait_for_timeout(50)  # lets Playwright deliver the request events
 
 
 @pytest.mark.parametrize("page_path", PAGE_PATHS)
 def test_page_loads_without_console_errors(app_url, page_with_console_errors, page_path):
     page, console_errors = page_with_console_errors
+    api_traffic = track_api_requests_in_flight(page)
 
     page.goto(app_url + page_path)
-    page.wait_for_timeout(2000)
+    wait_until_api_requests_answered(page, api_traffic)
 
     expect(page.locator(".layout-sidebar")).to_be_visible()
     assert console_errors == []
@@ -67,20 +97,24 @@ def test_detections_page_shows_how_many_detections_are_kept(app_url, page_with_c
     expect(latest_first_checkbox).to_be_checked()
 
 
-def test_live_view_shows_the_video_stream(app_url, page_with_console_errors):
-    page, _ = page_with_console_errors
-
-    page.goto(app_url + "/stream")
-
+def wait_until_video_shows_a_frame(page):
     video_feed_image = page.locator("img[src*='video_feed']").first
     expect(video_feed_image).to_be_visible(timeout=10000)
     page.wait_for_function("image => image.naturalWidth > 0", arg=video_feed_image.element_handle(), timeout=10000)
 
 
+def test_live_view_shows_the_video_stream(app_url, page_with_console_errors):
+    page, _ = page_with_console_errors
+
+    page.goto(app_url + "/stream")
+
+    wait_until_video_shows_a_frame(page)
+
+
 def test_video_clips_page_saves_a_downloadable_clip(app_url, page_with_console_errors):
     page, _ = page_with_console_errors
     page.goto(app_url + "/clips")
-    page.wait_for_timeout(3000)
+    wait_until_video_shows_a_frame(page)  # the frames of the video feed are the ones the clip buffer holds
 
     page.get_by_role("button", name="Save last 10 s").click()
 

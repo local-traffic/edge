@@ -80,7 +80,12 @@ scripts/check.sh --ui       # + Playwright UI tests against the app (frontend / 
 scripts/check.sh --pi       # + whole suite on the rpi with Hailo (pyinfra run_tests.py)
 ```
 Exit code 0 and `CHECK PASSED` = done. Failing steps print their log tail; full logs in `test_results/check/`,
-coverage HTML in `test_results/coverage/`, UI screenshots in `test_results/ui/`.
+coverage HTML in `test_results/coverage/`, UI screenshots in `test_results/ui/` (plus `<test>.trace.zip` for a
+failed UI test: `uv run playwright show-trace <file>`).
+
+Watching UI tests: `UI_HEADED=1 UI_SLOW_MO=300 uv run pytest tests/ui --ui -k zones`, or `PWDEBUG=1` to step
+with the Playwright Inspector. `UI_BROWSER_PATH=/usr/bin/chromium` uses an installed Chromium instead of a
+downloaded one (see `tests/ui/conftest.py`).
 
 Single tests: `uv run pytest tests/test_zones.py -q`, pipeline with another detector:
 `uv run pytest -m slow --model_type hailo --model_path yolov8n.hef`.
