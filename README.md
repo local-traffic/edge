@@ -1,22 +1,20 @@
-# Local Traffic
+# local-traffic edge
 
-Privacy-first road traffic measurement software running on a Raspberry Pi 5 with the Hailo accelerator.
+Part of [local-traffic](https://github.com/local-traffic): [edge](https://github.com/local-traffic/edge) · [server](https://github.com/local-traffic/server) · [window mount](https://github.com/local-traffic/rpi5-window-camera-mount) · [dev-workspace](https://github.com/local-traffic/dev-workspace) · [localtraffic.live](https://localtraffic.live)
+
+The app on the Raspberry Pi of local-traffic: it counts the traffic in your street and measures speed and noise.
+Privacy first: video is processed on the device and never leaves it.
 
 - **Count traffic** on lines (with direction) and in polygon zones, per class: car, truck, bus, motorcycle, bicycle, person
-- **Measure speed** after a one-time camera perspective calibration
+- **Measure speed** after a one-time [camera perspective & speed calibration](#camera-perspective--speed-calibration)
 - **Web UI** to draw zones, watch the live stream, browse snapshots of detections and view traffic charts
 - **Runs at the edge**: 51 fps on a Raspberry Pi 5 with the Hailo AI Kit, or on any PC
 - **Any detector**: YOLO, RF-DETR, Hailo, NCNN or plain motion detection, tracked with ByteTrack
 - **Records clips** of moving objects with pre-event buffer, and optionally the noise level in dB(A)
-- **Your data stays local** in SQLite
+- **Your data stays local** in SQLite. Optionally [pair the device](#publishing-on-localtrafficlive) with
+  [localtraffic.live](https://localtraffic.live) to put its counts on the public map
 
-**Future**
-* make public server where data can feed to
-* custom model for detection for night
-* traffic flow measurement
-* custom detections
-* dangerous situation detections
-* save and store video up to -30s from the events if certain condition is met
+Planned features: see [local-traffic](https://github.com/local-traffic) (Planned).
 
 
 <img src="docs/images/live-view.png" alt="Live view with zones, tracked vehicles and the event feed" width="720">
@@ -103,16 +101,23 @@ zones:
 Coordinates are fractions of the frame width and height (0-1), so a zone file works at any resolution.
 Lines count crossings in both directions, polygons report enter and exit.
 
-### Perspective calibration (speed)
+### Camera perspective & speed calibration
 
-Speed needs a mapping from image pixels to meters on the road. In the web UI open **Settings → Camera Perspective**:
+Speed needs a mapping from image pixels to meters on the road. In the web UI open **Setting → Camera Perspective & Speed Calibration**:
 
 1. Drag the 4 corner handles onto a rectangle on the road plane whose size you know: road markings, parking spots, a measured stretch of pavement
 2. Enter the real lengths of its top, left and bottom edges in meters
 
 The 5x5 grid shows how the view will be rectified. The calibration is saved automatically to the zone file (`perspective_transform`); from then on events include the object's speed and the Statistics page shows a speed histogram. **Reset to Default** moves the handles back to their starting position.
 
-<img src="docs/images/perspective-calibration.png" alt="Camera perspective calibration with four corner handles and edge lengths" width="560">
+<img src="docs/images/perspective-calibration.png" alt="Camera perspective & speed calibration with four corner handles and edge lengths" width="560">
+
+### Publishing on localtraffic.live
+
+To put the device on the public map, pair it with [localtraffic.live](https://localtraffic.live): sign in there,
+open **My devices**, press **Add device**, and paste the pairing link (valid for 15 minutes) into
+**Setting → Server & Remote Access** on the device. It then sends counts in 5-minute intervals and, visible only
+to you, a still snapshot of the camera view. Video never leaves the device. **Unpair** stops it.
 
 ### Storage
 

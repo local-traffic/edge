@@ -40,7 +40,7 @@ const model = ref([
                 to: '/zones'
             },
             {
-                label: 'Camera Perspective',
+                label: 'Camera Perspective & Speed Calibration',
                 icon: 'pi pi-fw pi-globe',
                 to: '/calibration'
             },
