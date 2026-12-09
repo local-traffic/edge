@@ -54,7 +54,12 @@ class TrackManager:
                 # Calculate centroid
                 bbox = tuple(boxes[i])
                 cx, cy = calculate_centroid(bbox)
-                point = {'x': float(cx), 'y': float(cy), 'time': current_time}
+                point = {
+                    'x': float(cx), 'y': float(cy), 'time': current_time,
+                    'bbox': [float(coordinate) for coordinate in bbox],
+                    'class_id': int(class_ids[i]) if class_ids is not None else 0,
+                    'confidence': float(confidences[i]) if confidences is not None else 0.0,
+                }
 
                 if tid not in self.active_tracks:
                     # New track

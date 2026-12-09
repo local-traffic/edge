@@ -4,6 +4,7 @@ import supervision as sv
 import yaml
 
 from backend.app_config import find_video_zone_config
+from backend.track_manager import TrackManager
 from backend.events.event_manager import SpeedMeasurement
 from backend.zones import LineZoneWrapper, PolygonZoneWrapper, compute_crossing_arrows
 
@@ -114,6 +115,35 @@ def test_stored_detections_beyond_the_maximum_are_deleted_oldest_first(tmp_path,
 
     stored_metadata = [yaml.safe_load(path.read_text()) for path in (tmp_path / "snapshots").rglob("*.yaml")]
     assert [metadata["object"]["tracker_id"] for metadata in stored_metadata] == [2]
+
+
+class ZoneManagerWithTracks(ZoneManagerWithoutTracks):
+    max_stored_detections = 10
+
+    def __init__(self, track_manager):
+        self.track_manager = track_manager
+
+    def get_track_data(self, tracker_id):
+        track = self.track_manager.active_tracks[tracker_id]
+        return {'points': track['points'], 'start_time': track['start_time']}
+
+
+def test_stored_detection_has_box_class_and_confidence_of_every_track_point(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    track_manager = TrackManager()
+    line_zone = LineZoneWrapper("Main Crossing", (0.5, 0.0), (0.5, 1.0), store_picture=True)
+    line_zone.zone_manager = ZoneManagerWithTracks(track_manager)
+
+    for center_x in (70, 60):
+        track_manager.update(detection_at(center_x, 50))
+    move_through_zone(line_zone, [60, 40])
+
+    [metadata_path] = (tmp_path / "snapshots").rglob("*.yaml")
+    trajectory_points = yaml.safe_load(metadata_path.read_text())["trajectory"]["points"]
+    assert [(point["box"], point["class"], point["conf"]) for point in trajectory_points] == [
+        ([68.0, 48.0, 72.0, 52.0], "car", 0.9),
+        ([58.0, 48.0, 62.0, 52.0], "car", 0.9),
+    ]
 
 
 def test_line_geometry_round_trips_through_to_dict():

@@ -14,6 +14,7 @@ import datetime
 import urllib.parse
 from typing import Optional, List, Dict
 
+from .coco_classes import COCO_CLASSES
 from .events.event_manager import SpeedMeasurement
 
 
@@ -63,6 +64,15 @@ def create_thumbnail(frame, width: int = THUMBNAIL_WIDTH):
     h, w = frame.shape[:2]
     height = int(h * width / w)
     return cv2.resize(frame, (width, height), interpolation=cv2.INTER_AREA)
+
+
+def trajectory_point_for_yaml(point: Dict) -> Dict:
+    return {
+        'x': round(point['x'], 1), 'y': round(point['y'], 1), 't': round(point['time'], 3),
+        'box': [round(coordinate, 1) for coordinate in point['bbox']],
+        'class': COCO_CLASSES.get(point['class_id'], f"class_{point['class_id']}"),
+        'conf': round(point['confidence'], 2),
+    }
 
 
 def save_snapshot_with_metadata(
@@ -176,10 +186,7 @@ def save_snapshot_with_metadata(
     # Add trajectory if available
     if trajectory_points and len(trajectory_points) > 0:
         # Convert points for YAML
-        points_for_yaml = [
-            {'x': round(p['x'], 1), 'y': round(p['y'], 1), 't': round(p['time'], 3)}
-            for p in trajectory_points
-        ]
+        points_for_yaml = [trajectory_point_for_yaml(point) for point in trajectory_points]
 
         trajectory = {
             'point_count': len(points_for_yaml),
