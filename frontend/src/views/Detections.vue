@@ -368,21 +368,24 @@ function indexOfPointClosestTo(points, eventTime) {
   return closestIndex
 }
 
+// every call supersedes the ones still in flight; only the newest may show its result
+let newestTrackRequestId = 0
+
 async function loadTrackMetadata() {
+  const trackRequestId = ++newestTrackRequestId
   trackMetadata.value = null
   trackError.value = null
   if (!showTrack.value || selectedDetection.value?.index === undefined) return
-  const requestedIndex = selectedDetection.value.index
   let metadata
   try {
-    metadata = (await streamAPI.getDetectionMetadata(requestedIndex)).data
+    metadata = (await streamAPI.getDetectionMetadata(selectedDetection.value.index)).data
   } catch (err) {
-    if (requestedIndex !== selectedDetection.value?.index || !showTrack.value) return
+    if (trackRequestId !== newestTrackRequestId) return
     trackError.value = 'Failed to load the track of this detection'
     console.error('Error loading detection metadata:', err)
     return
   }
-  if (requestedIndex !== selectedDetection.value?.index || !showTrack.value) return
+  if (trackRequestId !== newestTrackRequestId) return
   selectedPointIndex.value = indexOfPointClosestTo(metadata.trajectory?.points || [], metadata.event.timestamp_unix)
   trackMetadata.value = metadata
 }
