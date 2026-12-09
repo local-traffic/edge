@@ -7,6 +7,7 @@ class, speed, bounding box, trajectory history, and event information.
 import glob
 import os
 import shutil
+import threading
 import cv2
 import yaml
 import numpy as np
@@ -42,6 +43,8 @@ SNAPSHOT_BASE_DIR = "snapshots"
 DEFAULT_MAX_STORED_DETECTIONS = 3000
 FREE_SPACE_SHARE_FOR_DETECTIONS = 0.5
 MAX_STORED_TRAJECTORY_POINTS = 1000
+# the processing loop saves and completes detections while web requests delete them
+detection_files_lock = threading.Lock()
 
 
 def get_snapshot_directory(timestamp: float, zone_name: str, base_dir: str = SNAPSHOT_BASE_DIR) -> str:
@@ -95,16 +98,17 @@ def trajectory_metadata(trajectory_points: List[Dict], track_start_time: Optiona
 
 def complete_snapshot_trajectory(metadata_path: str, trajectory_points: List[Dict], track_start_time: float):
     """Replace the trajectory up to the event with the whole track; the detection may be deleted meanwhile."""
-    if not os.path.isfile(metadata_path):
-        return
-    with open(metadata_path) as metadata_file:
-        metadata = yaml.safe_load(metadata_file)
-    metadata['trajectory'] = {**trajectory_metadata(trajectory_points, track_start_time), 'is_complete': True}
-    # written aside and renamed, so the web UI never reads a half-written file
-    with open(f"{metadata_path}.tmp", 'w') as metadata_file:
-        yaml.dump(convert_numpy_to_python(metadata), metadata_file,
-                  default_flow_style=False, sort_keys=False, allow_unicode=True)
-    os.replace(f"{metadata_path}.tmp", metadata_path)
+    with detection_files_lock:
+        if not os.path.isfile(metadata_path):
+            return
+        with open(metadata_path) as metadata_file:
+            metadata = yaml.safe_load(metadata_file)
+        metadata['trajectory'] = {**trajectory_metadata(trajectory_points, track_start_time), 'is_complete': True}
+        # written aside and renamed, so the web UI never reads a half-written file
+        with open(f"{metadata_path}.tmp", 'w') as metadata_file:
+            yaml.dump(convert_numpy_to_python(metadata), metadata_file,
+                      default_flow_style=False, sort_keys=False, allow_unicode=True)
+        os.replace(f"{metadata_path}.tmp", metadata_path)
 
 
 def save_snapshot_with_metadata(
@@ -149,7 +153,6 @@ def save_snapshot_with_metadata(
         return None
 
     directory = get_snapshot_directory(timestamp, zone_name, base_dir)
-    os.makedirs(directory, exist_ok=True)
 
     filename_base = generate_filename_base(timestamp, class_name, event_type)
 
@@ -161,12 +164,7 @@ def save_snapshot_with_metadata(
     thumb_path = os.path.join(directory, thumb_filename)
     meta_path = os.path.join(directory, meta_filename)
 
-    # Save full image
-    cv2.imwrite(image_path, frame, [cv2.IMWRITE_JPEG_QUALITY, 90])
-
-    # Save thumbnail
     thumbnail = create_thumbnail(frame)
-    cv2.imwrite(thumb_path, thumbnail, [cv2.IMWRITE_JPEG_QUALITY, 85])
 
     # Build metadata
     dt = datetime.datetime.fromtimestamp(timestamp)
@@ -218,9 +216,14 @@ def save_snapshot_with_metadata(
     if trajectory_points:
         metadata['trajectory'] = trajectory_metadata(trajectory_points, track_start_time)
 
-    # Save metadata YAML (convert NumPy types to native Python for compatibility)
-    with open(meta_path, 'w') as f:
-        yaml.dump(convert_numpy_to_python(metadata), f, default_flow_style=False, sort_keys=False, allow_unicode=True)
+    # all files at once, so a web request deleting old detections never empties the directory in between
+    with detection_files_lock:
+        os.makedirs(directory, exist_ok=True)
+        cv2.imwrite(image_path, frame, [cv2.IMWRITE_JPEG_QUALITY, 90])
+        cv2.imwrite(thumb_path, thumbnail, [cv2.IMWRITE_JPEG_QUALITY, 85])
+        # NumPy types converted to native Python for YAML
+        with open(meta_path, 'w') as f:
+            yaml.dump(convert_numpy_to_python(metadata), f, default_flow_style=False, sort_keys=False, allow_unicode=True)
 
     return meta_path
 
@@ -275,15 +278,16 @@ def summarize_detection_storage(metadata_paths: List[str], max_stored_detections
 
 def delete_oldest_detections(max_stored_detections: int, base_dir: str = SNAPSHOT_BASE_DIR) -> int:
     """Delete the oldest detections beyond the effective limit and directories left empty; returns how many."""
-    metadata_paths = list_detection_metadata_paths(base_dir)
-    effective_max = summarize_detection_storage(
-        metadata_paths, max_stored_detections, base_dir)["effective_max_stored_detections"]
-    outdated_metadata_paths = metadata_paths[:max(0, len(metadata_paths) - effective_max)]
-    for metadata_path in outdated_metadata_paths:
-        for path in detection_file_paths(metadata_path):
-            if os.path.exists(path):
-                os.remove(path)
-        day_directory = os.path.dirname(metadata_path)
-        if not os.listdir(day_directory):
-            os.rmdir(day_directory)
-    return len(outdated_metadata_paths)
+    with detection_files_lock:
+        metadata_paths = list_detection_metadata_paths(base_dir)
+        effective_max = summarize_detection_storage(
+            metadata_paths, max_stored_detections, base_dir)["effective_max_stored_detections"]
+        outdated_metadata_paths = metadata_paths[:max(0, len(metadata_paths) - effective_max)]
+        for metadata_path in outdated_metadata_paths:
+            for path in detection_file_paths(metadata_path):
+                if os.path.exists(path):
+                    os.remove(path)
+            day_directory = os.path.dirname(metadata_path)
+            if not os.listdir(day_directory):
+                os.rmdir(day_directory)
+        return len(outdated_metadata_paths)
