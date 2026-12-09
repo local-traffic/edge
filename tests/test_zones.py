@@ -4,7 +4,9 @@ import supervision as sv
 import yaml
 
 from backend.app_config import find_video_zone_config
+from backend.snapshot_saver import MAX_STORED_TRAJECTORY_POINTS, trajectory_metadata
 from backend.track_manager import TrackManager
+from backend.zone_manager import ZoneManager
 from backend.events.event_manager import SpeedMeasurement
 from backend.zones import LineZoneWrapper, PolygonZoneWrapper, compute_crossing_arrows
 
@@ -120,8 +122,11 @@ def test_stored_detections_beyond_the_maximum_are_deleted_oldest_first(tmp_path,
 class ZoneManagerWithTracks(ZoneManagerWithoutTracks):
     max_stored_detections = 10
 
+    complete_snapshot_trajectories = ZoneManager.complete_snapshot_trajectories
+
     def __init__(self, track_manager):
         self.track_manager = track_manager
+        self.snapshot_paths_of_active_tracks = {}
 
     def get_track_data(self, tracker_id):
         track = self.track_manager.active_tracks[tracker_id]
@@ -144,6 +149,36 @@ def test_stored_detection_has_box_class_and_confidence_of_every_track_point(tmp_
         ([68.0, 48.0, 72.0, 52.0], "car", 0.9),
         ([58.0, 48.0, 62.0, 52.0], "car", 0.9),
     ]
+
+
+def test_stored_detection_gets_the_whole_track_when_the_track_ends(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    track_manager = TrackManager(max_missing_frames=0)
+    line_zone = LineZoneWrapper("Main Crossing", (0.5, 0.0), (0.5, 1.0), store_picture=True)
+    line_zone.zone_manager = ZoneManagerWithTracks(track_manager)
+
+    track_manager.update(detection_at(60, 50))
+    move_through_zone(line_zone, [60, 40])
+    for center_x in (40, 30):
+        track_manager.update(detection_at(center_x, 50))
+    [completed_track_id] = track_manager.update(sv.Detections.empty())
+    line_zone.zone_manager.complete_snapshot_trajectories(track_manager.get_completed_track(completed_track_id))
+
+    [metadata_path] = (tmp_path / "snapshots").rglob("*.yaml")
+    trajectory = yaml.safe_load(metadata_path.read_text())["trajectory"]
+    assert [point["x"] for point in trajectory["points"]] == [60.0, 40.0, 30.0]
+    assert trajectory["is_complete"] is True
+    assert line_zone.zone_manager.snapshot_paths_of_active_tracks == {}
+
+
+def test_long_track_is_stored_thinned_out_from_its_first_to_its_last_point():
+    trajectory_points = [{'x': index, 'y': 0, 'time': index, 'bbox': [0, 0, 1, 1], 'class_id': 3, 'confidence': 0.9}
+                         for index in range(MAX_STORED_TRAJECTORY_POINTS * 3)]
+
+    stored_points = trajectory_metadata(trajectory_points, track_start_time=0)['points']
+
+    assert len(stored_points) == MAX_STORED_TRAJECTORY_POINTS
+    assert (stored_points[0]['x'], stored_points[-1]['x']) == (0, MAX_STORED_TRAJECTORY_POINTS * 3 - 1)
 
 
 def test_line_geometry_round_trips_through_to_dict():

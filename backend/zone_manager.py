@@ -11,7 +11,7 @@ from typing import List, Tuple, Optional, Dict
 from .zones import ZoneWrapper, LineZoneWrapper, PolygonZoneWrapper
 from .events.event_manager import EventManager, SpeedMeasurement
 from .app_config import save_yaml_config
-from .snapshot_saver import DEFAULT_MAX_STORED_DETECTIONS
+from .snapshot_saver import DEFAULT_MAX_STORED_DETECTIONS, complete_snapshot_trajectory
 from .speed_calculator import SpeedCalculator
 
 # The device's own limit, well below the server's 100 zones per zone set (RPT-ZON-1).
@@ -68,6 +68,8 @@ class ZoneManager:
         self.perspective_transform = config_data.get('perspective_transform', {})
         self.detection_settings = config_data.get('detection_settings', {})
         self.noise_measurement = config_data.get('noise_measurement', {})
+        # metadata files of stored detections whose track is still running, completed when it ends
+        self.snapshot_paths_of_active_tracks: Dict[int, List[str]] = {}
         self.track_manager.speed_calculator = SpeedCalculator(self.transform_point_to_world)
 
         if self.video_source and hasattr(self.video_source, 'set_af_window'):
@@ -115,6 +117,10 @@ class ZoneManager:
                 'start_time': track.get('start_time'),
             }
         return None
+
+    def complete_snapshot_trajectories(self, track: Dict) -> None:
+        for metadata_path in self.snapshot_paths_of_active_tracks.pop(track['id'], []):
+            complete_snapshot_trajectory(metadata_path, track['points'], track['start_time'])
 
     def check_zone_config(self, zone_cfg: dict, replacing: Optional[ZoneWrapper] = None) -> None:
         """Raise ZoneRejected unless the device accepts zone_cfg next to its other zones.

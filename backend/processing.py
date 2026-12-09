@@ -542,6 +542,7 @@ def process_frame(
         else:
             final_speed = SpeedMeasurement(is_valid=False, comment='no perspective calibration')
         event_manager.finalize_event(completer_track_id, final_speed)
+        zone_manager.complete_snapshot_trajectories(track)
     
 
     #event means the object was moving and produced an event on the zone, maybe there were more objects, doesnt matter stare it all

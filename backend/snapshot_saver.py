@@ -41,6 +41,7 @@ THUMBNAIL_WIDTH = 80
 SNAPSHOT_BASE_DIR = "snapshots"
 DEFAULT_MAX_STORED_DETECTIONS = 3000
 FREE_SPACE_SHARE_FOR_DETECTIONS = 0.5
+MAX_STORED_TRAJECTORY_POINTS = 1000
 
 
 def get_snapshot_directory(timestamp: float, zone_name: str, base_dir: str = SNAPSHOT_BASE_DIR) -> str:
@@ -73,6 +74,37 @@ def trajectory_point_for_yaml(point: Dict) -> Dict:
         'class': COCO_CLASSES.get(point['class_id'], f"class_{point['class_id']}"),
         'conf': round(point['confidence'], 2),
     }
+
+
+def trajectory_metadata(trajectory_points: List[Dict], track_start_time: Optional[float]) -> Dict:
+    stored_points = trajectory_points
+    if len(trajectory_points) > MAX_STORED_TRAJECTORY_POINTS:
+        stored_points = [trajectory_points[int(index)]
+                         for index in np.linspace(0, len(trajectory_points) - 1, MAX_STORED_TRAJECTORY_POINTS)]
+    last_time = trajectory_points[-1]['time']
+    trajectory = {
+        'point_count': len(stored_points),
+        'points': [trajectory_point_for_yaml(point) for point in stored_points],
+        'end_time': datetime.datetime.fromtimestamp(last_time).isoformat(),
+    }
+    if track_start_time:
+        trajectory['start_time'] = datetime.datetime.fromtimestamp(track_start_time).isoformat()
+        trajectory['duration_s'] = round(last_time - track_start_time, 3)
+    return trajectory
+
+
+def complete_snapshot_trajectory(metadata_path: str, trajectory_points: List[Dict], track_start_time: float):
+    """Replace the trajectory up to the event with the whole track; the detection may be deleted meanwhile."""
+    if not os.path.isfile(metadata_path):
+        return
+    with open(metadata_path) as metadata_file:
+        metadata = yaml.safe_load(metadata_file)
+    metadata['trajectory'] = {**trajectory_metadata(trajectory_points, track_start_time), 'is_complete': True}
+    # written aside and renamed, so the web UI never reads a half-written file
+    with open(f"{metadata_path}.tmp", 'w') as metadata_file:
+        yaml.dump(convert_numpy_to_python(metadata), metadata_file,
+                  default_flow_style=False, sort_keys=False, allow_unicode=True)
+    os.replace(f"{metadata_path}.tmp", metadata_path)
 
 
 def save_snapshot_with_metadata(
@@ -183,27 +215,8 @@ def save_snapshot_with_metadata(
             'comment': speed_measurement.comment,
         }
 
-    # Add trajectory if available
-    if trajectory_points and len(trajectory_points) > 0:
-        # Convert points for YAML
-        points_for_yaml = [trajectory_point_for_yaml(point) for point in trajectory_points]
-
-        trajectory = {
-            'point_count': len(points_for_yaml),
-            'points': points_for_yaml,
-        }
-
-        if track_start_time:
-            trajectory['start_time'] = datetime.datetime.fromtimestamp(track_start_time).isoformat()
-
-        if trajectory_points:
-            last_time = trajectory_points[-1].get('time', timestamp)
-            trajectory['end_time'] = datetime.datetime.fromtimestamp(last_time).isoformat()
-
-            if track_start_time:
-                trajectory['duration_s'] = round(last_time - track_start_time, 3)
-
-        metadata['trajectory'] = trajectory
+    if trajectory_points:
+        metadata['trajectory'] = trajectory_metadata(trajectory_points, track_start_time)
 
     # Save metadata YAML (convert NumPy types to native Python for compatibility)
     with open(meta_path, 'w') as f:

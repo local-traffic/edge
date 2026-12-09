@@ -139,13 +139,12 @@ class ZoneWrapper(ABC):
         # Get track data from zone_manager if available
         trajectory_points = None
         track_start_time = None
-        if self.zone_manager:
-            track_data = self.zone_manager.get_track_data(tracker_id)
-            if track_data:
-                trajectory_points = track_data.get('points')
-                track_start_time = track_data.get('start_time')
+        track_data = self.zone_manager.get_track_data(tracker_id) if self.zone_manager else None
+        if track_data:
+            trajectory_points = track_data.get('points')
+            track_start_time = track_data.get('start_time')
 
-        save_snapshot_with_metadata(
+        metadata_path = save_snapshot_with_metadata(
             frame=frame,
             timestamp=timestamp,
             zone_name=self.name,
@@ -160,6 +159,8 @@ class ZoneWrapper(ABC):
             trajectory_points=trajectory_points,
             track_start_time=track_start_time,
         )
+        if track_data:
+            self.zone_manager.snapshot_paths_of_active_tracks.setdefault(tracker_id, []).append(metadata_path)
         delete_oldest_detections(
             self.zone_manager.max_stored_detections if self.zone_manager else DEFAULT_MAX_STORED_DETECTIONS)
 
