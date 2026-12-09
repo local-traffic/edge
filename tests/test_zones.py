@@ -171,6 +171,14 @@ def test_stored_detection_gets_the_whole_track_when_the_track_ends(tmp_path, mon
     assert line_zone.zone_manager.snapshot_paths_of_active_tracks == {}
 
 
+def test_completed_track_is_the_newest_one_of_a_tracker_id_that_came_back():
+    track_manager = TrackManager(max_missing_frames=0)
+    for center_x in (10, None, 80, None):
+        track_manager.update(detection_at(center_x, 50) if center_x else sv.Detections.empty())
+
+    assert track_manager.get_completed_track(7)['points'][0]['x'] == 80.0
+
+
 def test_long_track_is_stored_thinned_out_from_its_first_to_its_last_point():
     trajectory_points = [{'x': index, 'y': 0, 'time': index, 'bbox': [0, 0, 1, 1], 'class_id': 3, 'confidence': 0.9}
                          for index in range(MAX_STORED_TRAJECTORY_POINTS * 3)]

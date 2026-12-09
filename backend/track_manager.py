@@ -153,8 +153,8 @@ class TrackManager:
         return track
 
     def get_completed_track(self, tracker_id: int) -> Optional[dict]:
-        """Get track data from history by ID."""
-        for track in self.history:
+        """Get track data from history by ID; the newest one, as a stopped vehicle can come back under the same ID."""
+        for track in reversed(self.history):
             if track['id'] == tracker_id:
                 return track
         return None
