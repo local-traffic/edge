@@ -1,7 +1,9 @@
 [Unit]
 Description=Local Traffic Detection System
-After=network.target
+After=network-online.target
 Wants=network-online.target
+# never stop retrying: a camera that is gone for a while must not leave the service dead
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
@@ -10,8 +12,9 @@ Group={{ ssh_user }}
 WorkingDirectory={{ app_dir }}/
 EnvironmentFile={{ env_file_path }}
 ExecStart={{ venv_path }}/bin/python {{ app_dir }}/main.py {{ cmd_args }}
-#Restart=always
-#RestartSec=10
+# always, not on-failure: a lost camera ends the loop with "Stream ended." and exit code 0
+Restart=always
+RestartSec=10
 StandardOutput=journal
 StandardError=journal
 
