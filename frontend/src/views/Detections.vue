@@ -372,11 +372,13 @@ async function loadTrackMetadata() {
   try {
     metadata = (await streamAPI.getDetectionMetadata(requestedIndex)).data
   } catch (err) {
+    if (requestedIndex !== selectedDetection.value?.index) return
     error.value = 'Failed to load the track of this detection'
     console.error('Error loading detection metadata:', err)
     return
   }
-  if (requestedIndex !== selectedDetection.value?.index) return
+  if (requestedIndex !== selectedDetection.value?.index || !showTrack.value) return
+  error.value = null
   selectedPointIndex.value = indexOfPointClosestTo(metadata.trajectory?.points || [], metadata.event.timestamp_unix)
   trackMetadata.value = metadata
 }
