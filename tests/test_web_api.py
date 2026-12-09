@@ -272,6 +272,15 @@ def test_detection_metadata_image_and_thumbnail(snapshot_api_client):
     assert thumbnail_response.mimetype == "image/jpeg" and thumbnail_response.data
 
 
+def test_detection_metadata_belongs_to_the_listed_detection_while_new_ones_arrive(snapshot_api_client, tmp_path):
+    snapshot_api_client.get("/api/detections")
+    save_car_snapshot(tmp_path / "snapshots", zone_name="A new first zone", class_name="bus")
+
+    metadata = snapshot_api_client.get("/api/detections/metadata/0").get_json()
+
+    assert metadata["object"]["class_name"] == "car"
+
+
 def test_detection_with_invalid_index_is_bad_request(snapshot_api_client):
     assert snapshot_api_client.get("/api/image/9").status_code == 400
     assert snapshot_api_client.get("/api/thumbnail/9").status_code == 400

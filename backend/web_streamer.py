@@ -613,8 +613,7 @@ class WebStreamer:
 
         @app.route('/api/detections/metadata/<int:index>')
         def get_detection_metadata(index):
-            self._load_snapshot_yamls()
-
+            # no reload: the index must point at the same detection as /api/image/<index>
             if index < 0 or index >= len(self._snapshot_yamls):
                 return jsonify({"error": "Invalid index"}), 400
 
