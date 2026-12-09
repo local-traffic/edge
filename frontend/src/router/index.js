@@ -7,6 +7,7 @@ import PerspectiveCalibration from '../views/PerspectiveCalibration.vue'
 import StyleGuide from '../views/StyleGuide.vue'
 import NoiseMeasurement from '../views/NoiseMeasurement.vue'
 import ServerConnection from '../views/ServerConnection.vue'
+import TailscaleInfo from '../views/TailscaleInfo.vue'
 import About from '../views/About.vue'
 import VideoClips from '../views/VideoClips.vue'
 import Zones from '../views/Zones.vue'
@@ -59,6 +60,11 @@ const router = createRouter({
         path: '/server',
         name: 'server',
         component: ServerConnection
+      },
+      {
+        path: '/tailscale',
+        name: 'tailscale',
+        component: TailscaleInfo
       },
       {
         path: '/zones',

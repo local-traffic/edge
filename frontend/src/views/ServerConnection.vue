@@ -1,9 +1,8 @@
 <template>
   <div class="card flex flex-col gap-6">
-    <h2 class="text-2xl font-bold">Server &amp; Remote Access</h2>
+    <h2 class="text-2xl font-bold">localtraffic.live</h2>
 
     <section class="bg-surface-card rounded p-4" data-testid="server-link">
-      <h3 class="text-lg font-semibold mb-2">localtraffic.live server</h3>
       <p v-if="!serverLink.is_reporting_enabled" class="text-surface-500">
         Server reporting is switched off for this run (<code>--no_server_reporting</code>).
       </p>
@@ -39,27 +38,6 @@
       </template>
     </section>
 
-    <section class="bg-surface-card rounded p-4" data-testid="tailscale">
-      <h3 class="text-lg font-semibold mb-2">Tailscale remote access</h3>
-      <p v-if="!tailscale.is_installed" class="text-surface-500">Tailscale is not installed on this device.</p>
-      <template v-else>
-        <div class="flex items-center gap-2 mb-3">
-          <Tag :value="tailscale.is_connected ? 'Connected' : 'Not connected'"
-               :severity="tailscale.is_connected ? 'success' : 'secondary'" />
-          <span v-if="tailscale.is_connected" class="text-surface-600">
-            {{ tailscale.hostname }} · {{ tailscale.ip }} · {{ tailscale.tailnet }}
-          </span>
-        </div>
-        <form v-if="!tailscale.is_connected" class="flex gap-2" @submit.prevent="connectTailscale">
-          <Password v-model="tailscaleAuthKey" :feedback="false" placeholder="Auth key (tskey-…) of your tailnet"
-                    class="flex-1" inputClass="w-full" />
-          <Button type="submit" label="Connect" :loading="isConnectingTailscale" :disabled="!tailscaleAuthKey.trim()" />
-        </form>
-        <Button v-else label="Disconnect" severity="secondary" outlined @click="disconnectTailscale" />
-        <Message v-if="tailscaleError" severity="error" class="mt-3">{{ tailscaleError }}</Message>
-      </template>
-    </section>
-
     <Dialog v-model:visible="isUnpairDialogVisible" header="Unpair this device?" modal :style="{ width: '28rem' }">
       <p class="mb-4">
         Counts not sent yet are dropped. Everything already on the server stays with the owner, who can delete it there.
@@ -78,7 +56,6 @@ import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
 import InputText from 'primevue/inputtext'
 import Message from 'primevue/message'
-import Password from 'primevue/password'
 import Tag from 'primevue/tag'
 import { streamAPI } from '../utils/api'
 
@@ -91,14 +68,10 @@ const STATUS_LABELS = {
 }
 
 const serverLink = ref({ is_reporting_enabled: true, is_paired: false, status: 'not_paired' })
-const tailscale = ref({ is_installed: false })
 const pairingLink = ref('')
 const pairingError = ref('')
 const isPairing = ref(false)
 const isUnpairDialogVisible = ref(false)
-const tailscaleAuthKey = ref('')
-const tailscaleError = ref('')
-const isConnectingTailscale = ref(false)
 let statusPollTimer = null
 
 const statusLabel = computed(() => (STATUS_LABELS[serverLink.value.status] || [serverLink.value.status])[0])
@@ -110,7 +83,6 @@ const formatTime = (utcTimestamp) => (utcTimestamp ? new Date(utcTimestamp).toLo
 
 const loadStatus = async () => {
   serverLink.value = (await streamAPI.getServerLink()).data
-  tailscale.value = (await streamAPI.getTailscaleStatus()).data
 }
 
 const pairDevice = async () => {
@@ -131,28 +103,6 @@ const unpairDevice = async () => {
   isUnpairDialogVisible.value = false
   await streamAPI.unpairFromServer()
   await loadStatus()
-}
-
-const connectTailscale = async () => {
-  isConnectingTailscale.value = true
-  tailscaleError.value = ''
-  try {
-    tailscale.value = (await streamAPI.connectTailscale(tailscaleAuthKey.value.trim())).data
-    tailscaleAuthKey.value = ''
-  } catch (requestError) {
-    tailscaleError.value = errorMessageOf(requestError)
-  } finally {
-    isConnectingTailscale.value = false
-  }
-}
-
-const disconnectTailscale = async () => {
-  tailscaleError.value = ''
-  try {
-    tailscale.value = (await streamAPI.disconnectTailscale()).data
-  } catch (requestError) {
-    tailscaleError.value = errorMessageOf(requestError)
-  }
 }
 
 onMounted(() => {

@@ -50,7 +50,7 @@ const model = ref([
                 to: '/noise'
             },
             {
-                label: 'Server & Remote Access',
+                label: 'localtraffic.live',
                 icon: 'pi pi-fw pi-cloud-upload',
                 to: '/server'
             }
@@ -63,6 +63,11 @@ const model = ref([
                 label: 'Video Clips',
                 icon: 'pi pi-fw pi-video',
                 to: '/clips'
+            },
+            {
+                label: 'Tailscale info',
+                icon: 'pi pi-fw pi-sitemap',
+                to: '/tailscale'
             }
         ]
     },

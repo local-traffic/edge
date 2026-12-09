@@ -9,7 +9,7 @@ pytestmark = pytest.mark.ui
 API_QUIET_SECONDS = 0.3  # shorter than the fastest poll of the pages (metrics, every 500 ms)
 API_ANSWER_TIMEOUT_SECONDS = 15
 
-PAGE_PATHS = ["/stream", "/zones", "/detections", "/tracks", "/statistics", "/calibration", "/server", "/clips", "/about", "/style-guide"]
+PAGE_PATHS = ["/stream", "/zones", "/detections", "/tracks", "/statistics", "/calibration", "/server", "/tailscale", "/clips", "/about", "/style-guide"]
 
 
 def track_api_requests_in_flight(page):

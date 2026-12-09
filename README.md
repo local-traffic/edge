@@ -116,7 +116,7 @@ The 5x5 grid shows how the view will be rectified. The calibration is saved auto
 
 To put the device on the public map, pair it with [localtraffic.live](https://localtraffic.live): sign in there,
 open **My devices**, press **Add device**, and paste the pairing link (valid for 15 minutes) into
-**Setting → Server & Remote Access** on the device. It then sends counts in 5-minute intervals and, visible only
+**Setting → localtraffic.live** on the device. It then sends counts in 5-minute intervals and, visible only
 to you, a still snapshot of the camera view. Video never leaves the device. **Unpair** stops it.
 
 ### Storage
