@@ -3,6 +3,9 @@
     <Message v-if="error" severity="error" :closable="false">
       {{ error }}
     </Message>
+    <Message v-if="trackError" severity="error" :closable="false">
+      {{ trackError }}
+    </Message>
 
     <SidebarLayout>
       <template #sidebar>
@@ -250,6 +253,7 @@ const detectionThreshold = ref(0.3)
 const isNewestFirst = ref(false)
 const showTrack = ref(false)
 const trackMetadata = ref(null)
+const trackError = ref(null)
 const selectedPointIndex = ref(0)
 // match the w-20 / gap-2 tailwind classes of the thumbnail strip
 const THUMBNAIL_WIDTH_REM = 5
@@ -366,19 +370,19 @@ function indexOfPointClosestTo(points, eventTime) {
 
 async function loadTrackMetadata() {
   trackMetadata.value = null
+  trackError.value = null
   if (!showTrack.value || selectedDetection.value?.index === undefined) return
   const requestedIndex = selectedDetection.value.index
   let metadata
   try {
     metadata = (await streamAPI.getDetectionMetadata(requestedIndex)).data
   } catch (err) {
-    if (requestedIndex !== selectedDetection.value?.index) return
-    error.value = 'Failed to load the track of this detection'
+    if (requestedIndex !== selectedDetection.value?.index || !showTrack.value) return
+    trackError.value = 'Failed to load the track of this detection'
     console.error('Error loading detection metadata:', err)
     return
   }
   if (requestedIndex !== selectedDetection.value?.index || !showTrack.value) return
-  error.value = null
   selectedPointIndex.value = indexOfPointClosestTo(metadata.trajectory?.points || [], metadata.event.timestamp_unix)
   trackMetadata.value = metadata
 }
