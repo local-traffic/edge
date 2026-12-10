@@ -103,7 +103,7 @@ Lines count crossings in both directions, polygons report enter and exit.
 
 ### Camera perspective & speed calibration
 
-Speed needs a mapping from image pixels to meters on the road. In the web UI open **Setting → Camera Perspective & Speed Calibration**:
+Speed needs a mapping from image pixels to meters on the road. In the web UI open **Setting → Perspective & Speed**:
 
 1. Drag the 4 corner handles onto a rectangle on the road plane whose size you know: road markings, parking spots, a measured stretch of pavement
 2. Enter the real lengths of its top, left and bottom edges in meters
