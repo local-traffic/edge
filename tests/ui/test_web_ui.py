@@ -2,6 +2,7 @@ import base64
 import json
 import re
 import time
+from urllib.parse import parse_qs, urlparse
 
 import pytest
 from playwright.sync_api import expect
@@ -117,9 +118,16 @@ STORED_DETECTION_METADATA = {
 
 def serve_stored_detections(page, detection_count=1):
     stored_detections = [{**STORED_DETECTION, "index": index, "id": f"13473{index}.224041"} for index in range(detection_count)]
-    page.route(re.compile(r"/api/detections\?"), lambda route: route.fulfill(json={
-        "detections": stored_detections, "total": detection_count, "classes": ["car"], "zones": ["Main"],
-        "event_types": []}))
+    stored_detection_ids = [f"{detection['dir']}/{detection['id']}" for detection in stored_detections]
+
+    def fulfill_detections(route):
+        wanted_detection_id = parse_qs(urlparse(route.request.url).query).get("detection", [None])[0]
+        route.fulfill(json={
+            "detections": stored_detections, "total": detection_count, "classes": ["car"], "zones": ["Main"],
+            "event_types": [], "position": stored_detection_ids.index(wanted_detection_id)
+            if wanted_detection_id in stored_detection_ids else None})
+
+    page.route(re.compile(r"/api/detections\?"), fulfill_detections)
     page.route(re.compile(r"/api/detections/metadata/\d+$"),
                lambda route: route.fulfill(body=json.dumps(STORED_DETECTION_METADATA), content_type="application/json"))
     page.route(re.compile(r"/api/(image|thumbnail)/\d+"),
@@ -148,6 +156,26 @@ def test_detection_shows_its_track_frame_by_frame(app_url, page_with_console_err
     expect(track_overlay).to_have_count(0)
     expect(track_panel).to_be_visible()
     expect(page.locator("#track-frame-slider")).to_have_class(re.compile(r"\bp-disabled\b"))
+    assert console_errors == []
+
+
+def test_event_time_links_to_its_stored_detection(app_url, page_with_console_errors):
+    page, console_errors = page_with_console_errors
+    serve_stored_detections(page, detection_count=3)
+    live_event = {"timestamp": 1.0, "zone_name": "Main", "event_type": "line_cross", "class_name": "car",
+                  "speed": {"is_valid": False}, "noise": {}}
+    page.route(re.compile(r"/api/events\?"), lambda route: route.fulfill(json={"events": [
+        {**live_event, "time_str": "13:47:31", "stored_detection_id": "20261103-Main/134731.224041"},
+        {**live_event, "time_str": "13:47:35", "stored_detection_id": None},
+    ]}))
+    page.goto(app_url + "/stream")
+
+    expect(page.get_by_role("link", name="13:47:35")).to_have_count(0)
+    expect(page.get_by_text("13:47:35", exact=True)).to_be_visible(timeout=10000)
+    page.get_by_role("link", name="13:47:31").click()
+
+    expect(page).to_have_url(re.compile(r"/detections\?detection="))
+    expect(page.get_by_text("2 / 3", exact=True)).to_be_visible(timeout=10000)
     assert console_errors == []
 
 

@@ -119,6 +119,27 @@ def test_stored_detections_beyond_the_maximum_are_deleted_oldest_first(tmp_path,
     assert [metadata["object"]["tracker_id"] for metadata in stored_metadata] == [2]
 
 
+def test_event_of_a_stored_detection_names_it(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    line_zone = LineZoneWrapper("Main Crossing", (0.5, 0.0), (0.5, 1.0), store_picture=True)
+    line_zone.zone_manager = ZoneManagerWithoutTracks()
+    line_zone.zone_manager.max_stored_detections = 10
+
+    [crossing_event] = move_through_zone(line_zone, [60, 40])
+
+    [metadata_path] = (tmp_path / "snapshots").rglob("*.yaml")
+    assert crossing_event.stored_detection_id == f"{metadata_path.parent.name}/{metadata_path.name.split(',')[0]}"
+    assert yaml.safe_load(metadata_path.read_text())["event"]["timestamp_unix"] == crossing_event.timestamp
+
+
+def test_event_of_a_zone_without_pictures_names_no_detection():
+    [crossing_event] = move_through_zone(new_vertical_line(), [60, 40])
+    [enter_event] = move_through_zone(new_left_half_polygon(), [80, 40])
+
+    assert crossing_event.stored_detection_id is None
+    assert enter_event.stored_detection_id is None
+
+
 class ZoneManagerWithTracks(ZoneManagerWithoutTracks):
     max_stored_detections = 10
 

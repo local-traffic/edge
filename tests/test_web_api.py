@@ -10,9 +10,14 @@ import yaml
 from backend.decibel_meter import DummyDecibelMeter, ThreadedDecibelMeter
 from backend.events.db_handler import SQLiteHandler
 from backend.events.event_broadcaster import EventBroadcaster
-from backend.events.event_manager import EventManager
+from backend.events.event_manager import Event, EventManager
 from backend.processing import FrameTimingMetrics, PCConfig
-from backend.snapshot_saver import delete_oldest_detections, detection_size_bytes, save_snapshot_with_metadata
+from backend.snapshot_saver import (
+    delete_oldest_detections,
+    detection_size_bytes,
+    save_snapshot_with_metadata,
+    stored_detection_id,
+)
 from backend.track_manager import TrackManager
 from backend.video_utils import JpegClipBuffer
 from backend.web_streamer import WebStreamer
@@ -262,6 +267,23 @@ def test_detections_are_listed_oldest_or_newest_first_across_zones(zone_config_p
     assert newest_first["total"] == 3
 
 
+def test_detections_tell_the_position_of_a_stored_detection(zone_config_path, tmp_path):
+    snapshot_dir = tmp_path / "snapshots"
+    metadata_paths = [save_car_snapshot(snapshot_dir, zone_name=zone_name) for zone_name in ["Main", "Road", "Main"]]
+    api_client = new_web_streamer(zone_config_path, snapshot_dir=str(snapshot_dir))._create_app().test_client()
+    middle_detection_id = stored_detection_id(metadata_paths[1])
+    newest_detection_id = stored_detection_id(metadata_paths[2])
+
+    def position_of(query):
+        return api_client.get(f"/api/detections?limit=1&{query}").get_json()["position"]
+
+    assert position_of(f"detection={middle_detection_id}") == 1
+    assert position_of(f"detection={newest_detection_id}") == 2
+    assert position_of(f"detection={newest_detection_id}&newest_first=true") == 0
+    assert position_of("detection=20250101-Main/000000.000000") is None
+    assert position_of("") is None
+
+
 def test_detection_metadata_image_and_thumbnail(snapshot_api_client):
     metadata = snapshot_api_client.get("/api/detections/metadata/0").get_json()
     annotated_image_response = snapshot_api_client.get("/api/image/0?threshold=0.5")
@@ -432,6 +454,17 @@ def test_metrics_are_averaged_after_frames(zone_config_path):
     web_streamer.update_metrics(FrameTimingMetrics(inference_ms=20.0))
 
     assert api_client.get("/metrics").get_json()["inference_ms"] == 15.0
+
+
+def test_broadcast_event_names_its_stored_detection():
+    event_broadcaster = EventBroadcaster()
+    event_broadcaster.handle_event(Event(
+        timestamp=1767225600.0, zone_name="Main", event_type="line_cross", tracker_id=7, class_id=3,
+        class_name="car", confidence=0.9, stored_detection_id="20260101-Main/010000.000000"))
+
+    [broadcast_event] = event_broadcaster.get_recent_events()
+
+    assert broadcast_event["stored_detection_id"] == "20260101-Main/010000.000000"
 
 
 def test_event_stream_sends_first_chunk_before_any_event(zone_config_path):

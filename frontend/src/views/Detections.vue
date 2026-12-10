@@ -6,6 +6,9 @@
     <Message v-if="trackError" severity="error" :closable="false">
       {{ trackError }}
     </Message>
+    <Message v-if="missingDetectionNotice" severity="warn" :closable="false">
+      {{ missingDetectionNotice }}
+    </Message>
 
     <SidebarLayout>
       <template #sidebar>
@@ -38,7 +41,7 @@
             <Button
               label="Apply Filters"
               icon="pi pi-filter"
-              @click="loadDetections"
+              @click="loadDetections()"
               :loading="loading"
               class="w-full"
             />
@@ -108,7 +111,7 @@
         </SidebarPanel>
 
         <SidebarPanel title="Storage">
-          <DetectionStoragePanel @detections-deleted="loadDetections" />
+          <DetectionStoragePanel @detections-deleted="loadDetections()" />
         </SidebarPanel>
         <SidebarPanel title="Detection debug">
           <div class="flex flex-col gap-4">
@@ -182,7 +185,7 @@
           class="max-w-full h-auto p-4"
         >
           <div class="flex items-center gap-2">
-            <Checkbox v-model="isNewestFirst" inputId="newest-first" :binary="true" @change="loadDetections" />
+            <Checkbox v-model="isNewestFirst" inputId="newest-first" :binary="true" @change="loadDetections()" />
             <label for="newest-first" class="cursor-pointer">Latest first</label>
           </div>
         </NavigationControls>
@@ -207,6 +210,7 @@
 
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { useRoute } from 'vue-router'
 import { streamAPI } from '../utils/api'
 import Message from 'primevue/message'
 import Button from 'primevue/button'
@@ -243,6 +247,8 @@ const isNewestFirst = ref(true)
 const showTrack = ref(true)
 const trackMetadata = ref(null)
 const trackError = ref(null)
+const missingDetectionNotice = ref(null)
+const route = useRoute()
 const selectedPointIndex = ref(0)
 // match the w-20 / gap-2 tailwind classes of the thumbnail strip
 const THUMBNAIL_WIDTH_REM = 5
@@ -288,25 +294,39 @@ function detectionQueryParams(offset) {
   return params
 }
 
-async function loadDetections() {
+// returns the position of wantedDetectionId in the whole list, null when it is not stored
+async function loadDetections(wantedDetectionId = null) {
   loading.value = true
   error.value = null
+  missingDetectionNotice.value = null
   pageOffset.value = 0
   currentIndex.value = 0
   thumbnailStripStartIndex.value = 0
 
   try {
-    const response = await streamAPI.getDetections(detectionQueryParams(0))
+    const queryParams = detectionQueryParams(0)
+    if (wantedDetectionId) queryParams.detection = wantedDetectionId
+    const response = await streamAPI.getDetections(queryParams)
     detections.value = response.data.detections || []
     total.value = response.data.total || 0
     availableClasses.value = response.data.classes || []
     availableZones.value = response.data.zones || []
     selectDetection(detections.value[0])
+    return response.data.position
   } catch (err) {
     error.value = 'Failed to load detections'
     console.error('Error loading detections:', err)
   } finally {
     loading.value = false
+  }
+}
+
+async function openStoredDetection(wantedDetectionId) {
+  const position = await loadDetections(wantedDetectionId)
+  if (Number.isInteger(position)) {
+    await goToImage(position)
+  } else if (position === null) {
+    missingDetectionNotice.value = 'This detection is no longer stored, showing the latest one'
   }
 }
 
@@ -420,7 +440,11 @@ function updateVisibleThumbnailCount() {
 onMounted(() => {
   thumbnailStripResizeObserver = new ResizeObserver(updateVisibleThumbnailCount)
   thumbnailStripResizeObserver.observe(thumbnailStripRef.value)
-  loadDetections()
+  if (route.query.detection) {
+    openStoredDetection(route.query.detection)
+  } else {
+    loadDetections()
+  }
 })
 
 onUnmounted(() => {

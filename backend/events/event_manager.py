@@ -31,6 +31,7 @@ class Event:
     direction: Optional[str] = None  # "in" or "out" for line crossings
     speed_measurement: SpeedMeasurement = field(default_factory=SpeedMeasurement)
     noise_level: SoundLevel = field(default_factory=SoundLevel)
+    stored_detection_id: Optional[str] = None  # snapshot_saver.stored_detection_id when the zone stored a picture
 
 
 class EventManager:

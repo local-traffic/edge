@@ -63,6 +63,12 @@ def generate_filename_base(timestamp: float, class_name: str, event_type: str) -
     return f"{dt.strftime('%H%M%S.%f')},class={class_name},event-type={event_type}"
 
 
+def stored_detection_id(metadata_path: str) -> str:
+    """Day-zone directory and time of a stored detection, e.g. 20261103-Main/134736.224041; stays the same while
+    older detections are deleted, unlike its index in the listing."""
+    return f"{os.path.basename(os.path.dirname(metadata_path))}/{os.path.basename(metadata_path).split(',', 1)[0]}"
+
+
 def create_thumbnail(frame, width: int = THUMBNAIL_WIDTH):
     """Create a resized thumbnail maintaining aspect ratio."""
     h, w = frame.shape[:2]

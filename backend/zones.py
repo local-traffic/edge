@@ -11,7 +11,12 @@ from shapely.geometry import LineString, Polygon, Point
 from shapely.affinity import scale
 
 from .events.event_manager import Event, EventManager, SpeedMeasurement
-from .snapshot_saver import DEFAULT_MAX_STORED_DETECTIONS, delete_oldest_detections, save_snapshot_with_metadata
+from .snapshot_saver import (
+    DEFAULT_MAX_STORED_DETECTIONS,
+    delete_oldest_detections,
+    save_snapshot_with_metadata,
+    stored_detection_id,
+)
 
 
 def cross_product(a, b):
@@ -117,6 +122,7 @@ class ZoneWrapper(ABC):
     def save_snapshot(
         self,
         frame: np.ndarray,
+        timestamp: float,
         event_type: str,
         tracker_id: int,
         class_id: int,
@@ -125,16 +131,11 @@ class ZoneWrapper(ABC):
         bounding_box: List[float],
         direction: Optional[str] = None,
         speed_measurement: Optional[SpeedMeasurement] = None,
-    ):
-        """
-        Save a snapshot with thumbnail and YAML metadata when an event occurs.
-
-        Saves to hierarchical directory: snapshots/YYYY/MM/DD/HH/zone_name/
-        """
+    ) -> Optional[str]:
+        """Save the picture, thumbnail and YAML metadata of an event; returns its stored detection id, None when
+        this zone stores no pictures."""
         if not self.store_picture or frame is None:
-            return
-
-        timestamp = time.time()
+            return None
 
         # Get track data from zone_manager if available
         trajectory_points = None
@@ -163,6 +164,7 @@ class ZoneWrapper(ABC):
             self.zone_manager.snapshot_paths_of_active_tracks.setdefault(tracker_id, []).append(metadata_path)
         delete_oldest_detections(
             self.zone_manager.max_stored_detections if self.zone_manager else DEFAULT_MAX_STORED_DETECTIONS)
+        return stored_detection_id(metadata_path)
 
 
 class LineZoneWrapper(ZoneWrapper):
@@ -272,9 +274,9 @@ class LineZoneWrapper(ZoneWrapper):
                                 tracker_id, frame_width, frame_height
                             )
 
-                            # Save snapshot with metadata if enabled
-                            self.save_snapshot(
+                            saved_detection_id = self.save_snapshot(
                                 frame=original_frame,
+                                timestamp=timestamp,
                                 event_type="line_cross",
                                 tracker_id=tracker_id,
                                 class_id=class_id,
@@ -295,7 +297,8 @@ class LineZoneWrapper(ZoneWrapper):
                                 class_name=class_name,
                                 confidence=confidence,
                                 direction=direction,
-                                speed_measurement=speed_measurement
+                                speed_measurement=speed_measurement,
+                                stored_detection_id=saved_detection_id,
                             )
                             event_manager.queue_event(event)
 
@@ -443,9 +446,9 @@ class PolygonZoneWrapper(ZoneWrapper):
                         int(tracker_id), frame_width, frame_height
                     )
 
-                    # Save snapshot with metadata if enabled
-                    self.save_snapshot(
+                    saved_detection_id = self.save_snapshot(
                         frame=original_frame,
+                        timestamp=timestamp,
                         event_type="zone_enter",
                         tracker_id=int(tracker_id),
                         class_id=int(class_id),
@@ -463,7 +466,8 @@ class PolygonZoneWrapper(ZoneWrapper):
                         class_id=int(class_id),
                         class_name=class_name,
                         confidence=float(conf),
-                        speed_measurement=speed_measurement
+                        speed_measurement=speed_measurement,
+                        stored_detection_id=saved_detection_id,
                     )
                     event_manager.queue_event(event)
         

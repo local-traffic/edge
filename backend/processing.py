@@ -24,6 +24,7 @@ from .zone_manager import ZoneManager
 from .events.db_handler import PostgresHandler, SQLiteHandler
 from .events.console_listener import ConsoleEventListener
 from .web_streamer import WebStreamer
+from .snapshot_saver import SNAPSHOT_BASE_DIR
 from .events.event_broadcaster import EventBroadcaster
 from .events.zone_count_report import ZoneCountReport
 from .tracker_utils import BoxmotTrackerWrapper, ByteTrackTrackerWrapper
@@ -654,16 +655,14 @@ def run_processing_loop(
         trigger_classes = [0, 1, 2, 7]  # 0-based COCO
 
     if config.web_stream:
-        # Pass detector and snapshot directory for detector test API
-        import os
-        snapshot_dir = os.path.join(os.path.dirname(__file__),'..' ,'snapshots')
         web_streamer = WebStreamer(
             zone_manager=pipeline["zone_manager"],
             track_manager=pipeline["track_manager"],
             config=config,
             port=config.web_port,
             detector=pipeline["detector"],
-            snapshot_dir=snapshot_dir if os.path.isdir(snapshot_dir) else None,
+            # where the zones save their pictures, even if it does not exist yet
+            snapshot_dir=os.path.abspath(SNAPSHOT_BASE_DIR),
             stats_handler=pipeline["sqlite_handler"],
             event_broadcaster=pipeline["event_broadcaster"],
             clip_buffer=pipeline["clip_buffer"],

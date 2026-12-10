@@ -22,7 +22,13 @@
 
     <Column field="time_str" header="Time" style="width: 80px">
       <template #body="{ data }">
-        <span class="font-mono text-sm">{{ data.time_str }}</span>
+        <RouterLink
+          v-if="data.stored_detection_id"
+          :to="{ name: 'detections', query: { detection: data.stored_detection_id } }"
+          class="font-mono text-sm text-primary underline"
+          title="Show the stored detection"
+        >{{ data.time_str }}</RouterLink>
+        <span v-else class="font-mono text-sm">{{ data.time_str }}</span>
       </template>
     </Column>
 

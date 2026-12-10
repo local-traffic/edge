@@ -94,6 +94,7 @@ class EventBroadcaster:
             "class_name": event.class_name,
             "confidence": event.confidence,
             "direction": event.direction,
+            "stored_detection_id": event.stored_detection_id,
         }
 
         sm = event.speed_measurement
