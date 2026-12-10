@@ -45,23 +45,6 @@
           </div>
         </SidebarPanel>
 
-        <SidebarPanel title="Statistics">
-          <div class="text-sm space-y-2">
-            <div class="flex justify-between">
-              <span class="text-surface-500">Total:</span>
-              <span class="font-medium">{{ total }}</span>
-            </div>
-            <div class="flex justify-between">
-              <span class="text-surface-500">Showing:</span>
-              <span class="font-medium">{{ detections.length }}</span>
-            </div>
-            <div class="flex justify-between">
-              <span class="text-surface-500">Classes:</span>
-              <span class="font-medium">{{ availableClasses.length }}</span>
-            </div>
-          </div>
-        </SidebarPanel>
-
         <SidebarPanel v-if="selectedDetection" title="Selected Detection">
           <div class="text-sm space-y-2">
             <div class="flex justify-between">
@@ -95,14 +78,24 @@
           </div>
         </SidebarPanel>
 
-        <SidebarPanel v-if="showTrack && trackMetadata" title="Track">
+        <SidebarPanel title="Track">
           <div class="flex flex-col gap-3 text-sm" data-testid="track-panel">
+            <div class="flex items-center gap-2">
+              <Checkbox v-model="showTrack" inputId="show-track" :binary="true" />
+              <label for="show-track" class="cursor-pointer">Show track</label>
+            </div>
             <template v-if="trackPoints.length">
               <label for="track-frame-slider">
                 Frame {{ selectedPointIndex + 1 }} / {{ trackPoints.length }}
                 <span v-if="selectedTrackPoint?.class">· {{ selectedTrackPoint.class }} {{ selectedTrackPoint.conf }}</span>
               </label>
-              <Slider id="track-frame-slider" v-model="selectedPointIndex" :min="0" :max="trackPoints.length - 1" />
+              <Slider
+                id="track-frame-slider"
+                v-model="selectedPointIndex"
+                :min="0"
+                :max="trackPoints.length - 1"
+                :disabled="!showTrack"
+              />
               <span class="text-surface-500">
                 {{ trackMetadata.trajectory.is_complete ? 'Whole track' : 'Track up to the event' }}
               </span>
@@ -110,14 +103,14 @@
                 {{ className }}: {{ frameCount }} frames
               </span>
             </template>
-            <span v-else class="text-surface-500">No track stored</span>
+            <span v-else-if="trackMetadata" class="text-surface-500">No track stored</span>
           </div>
         </SidebarPanel>
 
         <SidebarPanel title="Storage">
           <DetectionStoragePanel @detections-deleted="loadDetections" />
         </SidebarPanel>
-        <SidebarPanel title="Debug">
+        <SidebarPanel title="Detection debug">
           <div class="flex flex-col gap-4">
             <div class="flex items-center gap-2">
               <Checkbox
@@ -126,10 +119,6 @@
                 :binary="true"
               />
               <label for="show-detections" class="cursor-pointer">Show Detections</label>
-            </div>
-            <div class="flex items-center gap-2">
-              <Checkbox v-model="showTrack" inputId="show-track" :binary="true" />
-              <label for="show-track" class="cursor-pointer">Show track</label>
             </div>
             <ThresholdSlider
               v-model="detectionThreshold"
@@ -159,7 +148,7 @@
               :key="item.detection.id"
               class="w-20 cursor-pointer rounded-lg overflow-hidden border-2 transition-all hover:border-primary-500"
               :class="selectedDetection?.id === item.detection.id ? 'border-primary-500' : 'border-transparent'"
-              @click="selectDetection(item.detection)"
+              @click="selectThumbnail(item)"
             >
               <img
                 :src="getThumbnailUrl(item.detection)"
@@ -250,8 +239,8 @@ const currentIndex = ref(0)
 const thumbnailStripStartIndex = ref(0)
 const showDetections = ref(false)
 const detectionThreshold = ref(0.3)
-const isNewestFirst = ref(false)
-const showTrack = ref(false)
+const isNewestFirst = ref(true)
+const showTrack = ref(true)
 const trackMetadata = ref(null)
 const trackError = ref(null)
 const selectedPointIndex = ref(0)
@@ -325,6 +314,11 @@ function selectDetection(detection) {
   selectedDetection.value = detection
 }
 
+function selectThumbnail(thumbnail) {
+  currentIndex.value = thumbnailStripStartIndex.value + thumbnail.offset
+  selectDetection(thumbnail.detection)
+}
+
 async function goToImage(index) {
   if (index === currentIndex.value || loading.value) return
   if (index < 0 || index >= total.value) return
@@ -375,7 +369,7 @@ async function loadTrackMetadata() {
   const trackRequestId = ++newestTrackRequestId
   trackMetadata.value = null
   trackError.value = null
-  if (!showTrack.value || selectedDetection.value?.index === undefined) return
+  if (selectedDetection.value?.index === undefined) return
   let metadata
   try {
     metadata = (await streamAPI.getDetectionMetadata(selectedDetection.value.index)).data
@@ -390,7 +384,7 @@ async function loadTrackMetadata() {
   trackMetadata.value = metadata
 }
 
-watch([selectedDetection, showTrack], loadTrackMetadata)
+watch(selectedDetection, loadTrackMetadata)
 
 function getThumbnailUrl(detection) {
   if (detection.index === undefined) return ''

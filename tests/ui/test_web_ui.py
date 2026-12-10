@@ -94,9 +94,9 @@ def test_detections_page_shows_how_many_detections_are_kept(app_url, page_with_c
     expect(storage_panel.locator("#max-stored-detections")).to_have_value("3000", timeout=10000)
     expect(page.get_by_test_id("effective-max-stored-detections")).to_have_text(re.compile(r"^\d+$"))
     latest_first_checkbox = page.get_by_label("Latest first")
-    expect(latest_first_checkbox).not_to_be_checked()
-    latest_first_checkbox.check()
     expect(latest_first_checkbox).to_be_checked()
+    latest_first_checkbox.uncheck()
+    expect(latest_first_checkbox).not_to_be_checked()
 
 
 ONE_PIXEL_PNG = base64.b64decode(
@@ -115,22 +115,23 @@ STORED_DETECTION_METADATA = {
 }
 
 
-def serve_one_stored_detection(page):
+def serve_stored_detections(page, detection_count=1):
+    stored_detections = [{**STORED_DETECTION, "index": index, "id": f"13473{index}.224041"} for index in range(detection_count)]
     page.route(re.compile(r"/api/detections\?"), lambda route: route.fulfill(json={
-        "detections": [STORED_DETECTION], "total": 1, "classes": ["car"], "zones": ["Main"], "event_types": []}))
-    page.route(re.compile(r"/api/detections/metadata/0$"),
+        "detections": stored_detections, "total": detection_count, "classes": ["car"], "zones": ["Main"],
+        "event_types": []}))
+    page.route(re.compile(r"/api/detections/metadata/\d+$"),
                lambda route: route.fulfill(body=json.dumps(STORED_DETECTION_METADATA), content_type="application/json"))
-    page.route(re.compile(r"/api/(image|thumbnail)/0"),
+    page.route(re.compile(r"/api/(image|thumbnail)/\d+"),
                lambda route: route.fulfill(body=ONE_PIXEL_PNG, content_type="image/png"))
 
 
 def test_detection_shows_its_track_frame_by_frame(app_url, page_with_console_errors):
     page, console_errors = page_with_console_errors
-    serve_one_stored_detection(page)
+    serve_stored_detections(page)
     page.goto(app_url + "/detections")
 
-    page.get_by_label("Show track").check()
-
+    expect(page.get_by_label("Show track")).to_be_checked()
     track_panel = page.get_by_test_id("track-panel")
     expect(track_panel).to_contain_text("Frame 2 / 3 · car 0.9", timeout=10000)
     expect(track_panel).to_contain_text("Whole track")
@@ -145,6 +146,20 @@ def test_detection_shows_its_track_frame_by_frame(app_url, page_with_console_err
 
     page.get_by_label("Show track").uncheck()
     expect(track_overlay).to_have_count(0)
+    expect(track_panel).to_be_visible()
+    expect(page.locator("#track-frame-slider")).to_have_class(re.compile(r"\bp-disabled\b"))
+    assert console_errors == []
+
+
+def test_clicking_a_thumbnail_moves_the_detection_counter(app_url, page_with_console_errors):
+    page, console_errors = page_with_console_errors
+    serve_stored_detections(page, detection_count=3)
+    page.goto(app_url + "/detections")
+    expect(page.get_by_text("1 / 3", exact=True)).to_be_visible(timeout=10000)
+
+    page.get_by_role("img", name="car").nth(2).click()
+
+    expect(page.get_by_text("3 / 3", exact=True)).to_be_visible()
     assert console_errors == []
 
 
