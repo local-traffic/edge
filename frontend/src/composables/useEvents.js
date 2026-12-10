@@ -6,7 +6,7 @@ import { streamAPI } from '../utils/api'
  */
 export function useEvents(maxEvents = 50) {
   const events = ref([])
-  const connected = ref(false)
+  const isStreamDisconnected = ref(false)
   const error = ref(null)
   let eventSource = null
 
@@ -34,7 +34,7 @@ export function useEvents(maxEvents = 50) {
     eventSource = new EventSource(streamUrl)
 
     eventSource.onopen = () => {
-      connected.value = true
+      isStreamDisconnected.value = false
       error.value = null
     }
 
@@ -48,7 +48,7 @@ export function useEvents(maxEvents = 50) {
     }
 
     eventSource.onerror = () => {
-      connected.value = false
+      isStreamDisconnected.value = true
       error.value = 'Connection lost, reconnecting...'
 
       eventSource.close()
@@ -69,7 +69,7 @@ export function useEvents(maxEvents = 50) {
     if (eventSource) {
       eventSource.close()
       eventSource = null
-      connected.value = false
+      isStreamDisconnected.value = false
     }
   }
 
@@ -101,7 +101,7 @@ export function useEvents(maxEvents = 50) {
 
   return {
     events,
-    connected,
+    isStreamDisconnected,
     error,
     start,
     stop,

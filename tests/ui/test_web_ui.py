@@ -175,12 +175,24 @@ def test_video_clips_page_saves_a_downloadable_clip(app_url, page_with_console_e
     expect(page.get_by_role("button", name="Save last 15 s")).to_be_visible()
 
 
-def test_live_view_event_feed_is_connected(app_url, page_with_console_errors):
+def test_live_view_event_feed_connects_without_warning(app_url, page_with_console_errors):
     page, _ = page_with_console_errors
+
+    with page.expect_response(lambda response: "/api/events/stream" in response.url) as event_stream_response:
+        page.goto(app_url + "/stream")
+
+    assert event_stream_response.value.ok
+    expect(page.get_by_text("Recent Events")).to_be_visible()
+    expect(page.get_by_text("Event stream disconnected")).to_have_count(0)
+
+
+def test_live_view_warns_when_event_stream_is_down(app_url, page_with_console_errors):
+    page, _ = page_with_console_errors
+    page.route("**/api/events/stream", lambda route: route.abort())
 
     page.goto(app_url + "/stream")
 
-    expect(page.get_by_text("Live", exact=True)).to_be_visible(timeout=5000)
+    expect(page.get_by_text("Event stream disconnected")).to_be_visible(timeout=5000)
 
 
 def test_server_page_shows_an_unpaired_device_and_pairing_errors(app_url, page_with_console_errors):

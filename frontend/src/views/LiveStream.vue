@@ -23,7 +23,7 @@
         <div class="mt-4">
           <EventList
             :events="events"
-            :connected="eventsConnected"
+            :is-stream-disconnected="isEventStreamDisconnected"
             :error="eventsError"
           />
         </div>
@@ -57,7 +57,7 @@ const {
 
 const {
   events,
-  connected: eventsConnected,
+  isStreamDisconnected: isEventStreamDisconnected,
   error: eventsError,
   start: startEvents,
   stop: stopEvents

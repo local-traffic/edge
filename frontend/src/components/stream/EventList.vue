@@ -7,8 +7,12 @@
     <template #header>
       <div class="flex justify-between items-center">
         <span class="font-semibold">Recent Events</span>
-        <Tag v-if="connected" severity="success" value="Live" icon="pi pi-circle-fill" />
-        <Tag v-else severity="secondary" value="Disconnected" icon="pi pi-circle" />
+        <Tag
+          v-if="isStreamDisconnected"
+          severity="warn"
+          value="Event stream disconnected"
+          icon="pi pi-exclamation-triangle"
+        />
       </div>
     </template>
 
@@ -75,7 +79,7 @@ defineProps({
     type: Array,
     default: () => []
   },
-  connected: {
+  isStreamDisconnected: {
     type: Boolean,
     default: false
   },
