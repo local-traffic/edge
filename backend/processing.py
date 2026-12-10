@@ -509,18 +509,15 @@ def process_frame(
     if collect_metrics:
         t0 = time.perf_counter()
 
-    zone_manager.update(tracked_detections, original_frame=frame)
+    moving_mask = np.array([
+        moving_detector.is_moving(tracker_id, min_displacement=config.movement_displacement_threshold)
+        for tracker_id in tracked_detections.tracker_id
+    ], dtype=bool)
+    moving_tracker_ids = {int(tracker_id) for tracker_id in tracked_detections.tracker_id[moving_mask]}
+    zone_manager.update(tracked_detections, original_frame=frame, moving_tracker_ids=moving_tracker_ids)
 
     if collect_metrics:
         metrics.zones_ms = (time.perf_counter() - t0) * 1000
-
-    # Determine moving objects for visualization
-    moving_mask = []
-    for completer_track_id in tracked_detections.tracker_id:
-        is_moving = moving_detector.is_moving(completer_track_id, min_displacement=config.movement_displacement_threshold)
-        moving_mask.append(is_moving)
-
-    moving_mask = np.array(moving_mask, dtype=bool)
 
     if len(moving_mask) == len(tracked_detections):
         moving_detections = tracked_detections[moving_mask]

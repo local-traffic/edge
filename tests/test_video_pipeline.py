@@ -33,6 +33,13 @@ def find_videos_with_zone_configs():
     )
 
 
+def find_videos_without_perspective_calibration():
+    return [
+        video_name for video_name in find_videos_with_zone_configs()
+        if "perspective_transform" not in yaml.safe_load(find_zone_config_path(TEST_VIDEOS_DIR / video_name).read_text())
+    ]
+
+
 def find_videos_with_expected_counts():
     return [
         video_name for video_name in find_videos_with_zone_configs()
@@ -83,7 +90,7 @@ def test_pipeline_runs_video_without_frame_errors(pipeline_report):
     assert pipeline_report["frame_errors"] == 0
 
 
-@pytest.mark.parametrize("video_name", find_videos_with_zone_configs())
+@pytest.mark.parametrize("video_name", find_videos_without_perspective_calibration())
 def test_line_crossings_are_dispatched_without_perspective_calibration(pipeline_report):
     line_cross_events = [event for event in pipeline_report["events"] if event["event_type"] == "line_cross"]
     assert line_cross_events

@@ -8,7 +8,12 @@ from backend.snapshot_saver import MAX_STORED_TRAJECTORY_POINTS, trajectory_meta
 from backend.track_manager import TrackManager
 from backend.zone_manager import ZoneManager
 from backend.events.event_manager import SpeedMeasurement
-from backend.zones import LineZoneWrapper, PolygonZoneWrapper, compute_crossing_arrows
+from backend.zones import (
+    FRAMES_UNTIL_A_MISSING_TRACK_IS_FORGOTTEN,
+    LineZoneWrapper,
+    PolygonZoneWrapper,
+    compute_crossing_arrows,
+)
 
 FRAME = np.zeros((100, 100, 3), dtype=np.uint8)
 CAR_CLASS_ID = 3
@@ -46,16 +51,46 @@ def new_vertical_line(trigger_classes=None):
     return line_zone
 
 
-def move_through_zone(zone, center_xs, center_y=50, **detection_fields):
+def move_through_zone(zone, center_xs, center_y=50, moving_tracker_ids=None, **detection_fields):
+    """A center_x of None is a frame in which the object is not detected."""
     queued_events = QueuedEvents()
     for center_x in center_xs:
-        zone.update(detection_at(center_x, center_y, **detection_fields), queued_events, original_frame=FRAME)
+        frame_detections = sv.Detections.empty() if center_x is None else detection_at(center_x, center_y, **detection_fields)
+        zone.update(frame_detections, queued_events, original_frame=FRAME, moving_tracker_ids=moving_tracker_ids)
     return queued_events.queued_events
 
 
 def test_right_to_left_crossing_is_in():
     crossing_events = move_through_zone(new_vertical_line(), [70, 30])
     assert [(event.event_type, event.direction) for event in crossing_events] == [("line_cross", "in")]
+
+
+def test_parked_car_wobbling_across_the_line_does_not_cross():
+    line_zone = new_vertical_line()
+
+    parked_events = move_through_zone(line_zone, [52, 48, 52, 48, 52], moving_tracker_ids=set())
+    driving_off_events = move_through_zone(line_zone, [52, 30], moving_tracker_ids={7})
+
+    assert parked_events == []
+    assert [event.direction for event in driving_off_events] == ["in"]
+
+
+def test_car_missed_for_a_few_frames_crosses_once():
+    crossing_events = move_through_zone(new_vertical_line(), [60, 40, None, None, 60, 40])
+    assert [event.direction for event in crossing_events] == ["in"]
+
+
+def test_car_missed_through_the_line_still_crosses():
+    crossing_events = move_through_zone(new_vertical_line(), [60, None, None, 40])
+    assert [event.direction for event in crossing_events] == ["in"]
+
+
+def test_track_missing_longer_than_the_tracker_keeps_it_is_forgotten():
+    line_zone = new_vertical_line()
+    move_through_zone(line_zone, [60, 40] + [None] * (FRAMES_UNTIL_A_MISSING_TRACK_IS_FORGOTTEN + 1))
+
+    assert line_zone.crossed_ids == set()
+    assert line_zone.tracker_positions == {}
 
 
 def test_left_to_right_crossing_is_out():

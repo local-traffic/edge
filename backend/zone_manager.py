@@ -4,7 +4,7 @@ import threading
 import cv2
 import numpy as np
 import supervision as sv
-from typing import List, Tuple, Optional, Dict
+from typing import List, Tuple, Optional, Dict, Set
 
 # Shapely imports for geometry operations
 
@@ -287,10 +287,11 @@ class ZoneManager:
     def update(
         self,
         detections: sv.Detections,
-        original_frame: Optional[np.ndarray] = None
+        original_frame: Optional[np.ndarray] = None,
+        moving_tracker_ids: Optional[Set[int]] = None,
     ):
         for zone in self.zones:
-            zone.update(detections, self.event_manager, original_frame)
+            zone.update(detections, self.event_manager, original_frame, moving_tracker_ids)
 
     def annotate(self, frame: np.ndarray) -> np.ndarray:
         for zone in self.zones:

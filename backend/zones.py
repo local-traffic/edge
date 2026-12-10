@@ -35,6 +35,8 @@ MAX_ARROW_HALF_LENGTH = 35
 IN_ARROW_POSITION_ALONG_LINE = 1 / 3
 OUT_ARROW_POSITION_ALONG_LINE = 2 / 3
 ARROW_LABEL_GAP = 6
+# ByteTrack keeps the id of a lost track for track_buffer (default 30) frames
+FRAMES_UNTIL_A_MISSING_TRACK_IS_FORGOTTEN = 30
 
 
 def compute_crossing_arrows(pt1, pt2):
@@ -102,8 +104,10 @@ class ZoneWrapper(ABC):
         self,
         detections: sv.Detections,
         event_manager: EventManager,
-        original_frame: Optional[np.ndarray] = None
+        original_frame: Optional[np.ndarray] = None,
+        moving_tracker_ids: Optional[Set[int]] = None,
     ):
+        """moving_tracker_ids: tracks that moved lately; None treats every track as moving."""
         pass
 
     @abstractmethod
@@ -193,6 +197,8 @@ class LineZoneWrapper(ZoneWrapper):
         self.tracker_positions: Dict[int, Point] = {}
         # Track which IDs have already crossed (to avoid duplicate events)
         self.crossed_ids: Set[int] = set()
+        self.frame_number = 0
+        self.last_seen_frame_numbers: Dict[int, int] = {}
 
     def _get_center(self, bbox: np.ndarray) -> Tuple[float, float]:
         """Get center point of bounding box [x1, y1, x2, y2]."""
@@ -202,8 +208,11 @@ class LineZoneWrapper(ZoneWrapper):
         self,
         detections: sv.Detections,
         event_manager: EventManager,
-        original_frame: Optional[np.ndarray] = None
+        original_frame: Optional[np.ndarray] = None,
+        moving_tracker_ids: Optional[Set[int]] = None,
     ):
+        self.frame_number += 1
+        self._forget_tracks_missing_too_long()
         if detections.tracker_id is None or len(detections) == 0:
             return
 
@@ -219,11 +228,12 @@ class LineZoneWrapper(ZoneWrapper):
         line_pixels = self.transform_to_pixels(frame_width, frame_height)
 
         timestamp = time.time()
-        current_ids = set()
 
         for idx in range(len(detections)):
             tracker_id = int(detections.tracker_id[idx])
-            current_ids.add(tracker_id)
+            self.last_seen_frame_numbers[tracker_id] = self.frame_number
+            # a parked car's box wobbles across the line when other cars cover it
+            is_moving = moving_tracker_ids is None or tracker_id in moving_tracker_ids
 
             # Get current center position as Shapely Point
             bbox = detections.xyxy[idx]
@@ -238,7 +248,7 @@ class LineZoneWrapper(ZoneWrapper):
                 # Create movement path as LineString and check intersection with zone line
                 movement_path = LineString([prev_pos, current_pos])
 
-                if tracker_id not in self.crossed_ids:
+                if is_moving and tracker_id not in self.crossed_ids:
                     if movement_path.intersects(line_pixels):
                         # Determine direction using cross product
                         # Get line vector
@@ -305,11 +315,14 @@ class LineZoneWrapper(ZoneWrapper):
             # Store current position for next frame
             self.tracker_positions[tracker_id] = current_pos
 
-        # Clean up old tracker IDs that are no longer detected
-        stale_ids = set(self.tracker_positions.keys()) - current_ids
-        for stale_id in stale_ids:
-            del self.tracker_positions[stale_id]
-            self.crossed_ids.discard(stale_id)
+    def _forget_tracks_missing_too_long(self):
+        """A track missing for a few frames keeps its id in the tracker, so it must not cross a second time."""
+        forgotten_ids = [tracker_id for tracker_id, last_seen_frame_number in self.last_seen_frame_numbers.items()
+                         if self.frame_number - last_seen_frame_number > FRAMES_UNTIL_A_MISSING_TRACK_IS_FORGOTTEN]
+        for tracker_id in forgotten_ids:
+            del self.last_seen_frame_numbers[tracker_id]
+            self.tracker_positions.pop(tracker_id, None)
+            self.crossed_ids.discard(tracker_id)
 
     def annotate(self, frame: np.ndarray) -> np.ndarray:
         # Get actual frame dimensions
@@ -402,7 +415,8 @@ class PolygonZoneWrapper(ZoneWrapper):
         self,
         detections: sv.Detections,
         event_manager: EventManager,
-        original_frame: Optional[np.ndarray] = None
+        original_frame: Optional[np.ndarray] = None,
+        moving_tracker_ids: Optional[Set[int]] = None,
     ):
         # Get frame dimensions
         if original_frame is not None:
