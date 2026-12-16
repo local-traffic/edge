@@ -70,6 +70,10 @@
               <span class="text-surface-500">Event:</span>
               <span>{{ formatEventType(selectedDetection.event_type) }}</span>
             </div>
+            <div v-if="trackMetadata?.event?.direction" class="flex justify-between">
+              <span class="text-surface-500">Direction:</span>
+              <Tag :value="trackMetadata.event.direction.toUpperCase()" data-testid="detection-direction" />
+            </div>
             <div class="flex justify-between">
               <span class="text-surface-500">Zone:</span>
               <span>{{ selectedDetection.zone_name }}</span>
@@ -210,7 +214,7 @@
 
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { streamAPI } from '../utils/api'
 import Message from 'primevue/message'
 import Button from 'primevue/button'
@@ -249,6 +253,7 @@ const trackMetadata = ref(null)
 const trackError = ref(null)
 const missingDetectionNotice = ref(null)
 const route = useRoute()
+const router = useRouter()
 const selectedPointIndex = ref(0)
 // match the w-20 / gap-2 tailwind classes of the thumbnail strip
 const THUMBNAIL_WIDTH_REM = 5
@@ -405,6 +410,14 @@ async function loadTrackMetadata() {
 }
 
 watch(selectedDetection, loadTrackMetadata)
+
+// the address names the shown detection, so it can be shared like the Live View event link
+watch(selectedDetection, (detection) => {
+  if (!detection) return
+  const shownDetectionId = `${detection.dir}/${detection.id}`
+  if (route.query.detection === shownDetectionId) return
+  router.replace({ query: { ...route.query, detection: shownDetectionId } })
+})
 
 function getThumbnailUrl(detection) {
   if (detection.index === undefined) return ''

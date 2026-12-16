@@ -105,7 +105,7 @@ ONE_PIXEL_PNG = base64.b64decode(
 STORED_DETECTION = {"index": 0, "id": "134736.224041", "dir": "20261103-Main", "class_name": "car",
                     "zone_name": "Main", "event_type": "line_cross"}
 STORED_DETECTION_METADATA = {
-    "event": {"type": "line_cross", "zone_name": "Main", "timestamp_unix": 10.12},
+    "event": {"type": "line_cross", "zone_name": "Main", "timestamp_unix": 10.12, "direction": "in"},
     "object": {"class_name": "car", "confidence": 0.9, "tracker_id": 7, "bounding_box": [40, 40, 60, 60]},
     "frame": {"width": 100, "height": 100},
     "trajectory": {"point_count": 3, "is_complete": True, "points": [
@@ -139,6 +139,7 @@ def test_detection_shows_its_track_frame_by_frame(app_url, page_with_console_err
     serve_stored_detections(page)
     page.goto(app_url + "/detections")
 
+    expect(page.get_by_test_id("detection-direction")).to_have_text("IN", timeout=10000)
     expect(page.get_by_label("Show track")).to_be_checked()
     track_panel = page.get_by_test_id("track-panel")
     expect(track_panel).to_contain_text("Frame 2 / 3 · car 0.9", timeout=10000)
@@ -188,6 +189,23 @@ def test_clicking_a_thumbnail_moves_the_detection_counter(app_url, page_with_con
     page.get_by_role("img", name="car").nth(2).click()
 
     expect(page.get_by_text("3 / 3", exact=True)).to_be_visible()
+    assert console_errors == []
+
+
+def test_detections_page_address_names_the_shown_detection(app_url, page_with_console_errors):
+    page, console_errors = page_with_console_errors
+    serve_stored_detections(page, detection_count=3)
+    page.goto(app_url + "/detections")
+    expect(page).to_have_url(re.compile(r"/detections\?detection=20261103-Main(/|%2F)134730\.224041$"), timeout=10000)
+
+    page.get_by_role("img", name="car").nth(2).click()
+    expect(page).to_have_url(re.compile(r"detection=20261103-Main(/|%2F)134732\.224041$"))
+    page.get_by_role("button", name="Previous").click()
+    expect(page).to_have_url(re.compile(r"detection=20261103-Main(/|%2F)134731\.224041$"))
+
+    page.goto(page.url)
+    expect(page.get_by_text("2 / 3", exact=True)).to_be_visible(timeout=10000)
+    expect(page).to_have_url(re.compile(r"detection=20261103-Main(/|%2F)134731\.224041$"))
     assert console_errors == []
 
 
