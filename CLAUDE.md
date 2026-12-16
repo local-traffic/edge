@@ -10,7 +10,7 @@ Project has pyinfra deployment scripts
 Knowledge graph of this project: `../knowledge_graph/AGENTS.md` in the umbrella repo `local-traffic/` (run from here:
 `uv run --project ../tools/whylight wl outline`). Graph changes are committed in the umbrella repo, on a branch
 with the same name as the edge branch. The device ↔ server contracts (`report_api_v1.md`, `pairing.md`,
-`zone_lifecycle.md`) are in `../docs/`, the edge → server e2e test in `../e2e/`.
+`zone_lifecycle.md`) are in `../docs/`, the edge → server e2e test in `../test/`.
 
 
 ## 2. Naming Conventions (STRICT)
@@ -108,11 +108,10 @@ Single tests: `uv run pytest tests/test_zones.py -q`, pipeline with another dete
 ### Running the app as an agent
 ```bash
 uv run python scripts/count_video.py test_videos/cars_2.avi    # headless counts (+ comparison with expected)
-scripts/app.sh start [video] [model]    # app on http://localhost:9191 in test_results/app/, waits for the API
+scripts/app.sh start [video]            # app on http://localhost:9191 in test_results/app/, waits for the API
 APP_FPS_LIMIT=5 scripts/app.sh start test_videos/biker.avi   # slower replay, e.g. for counting by hand
-scripts/app.sh open /statistics         # open a page; start opens APP_PAGE (default /stream) only from a terminal
 curl -s http://localhost:9191/api/zones # inspect / change zones, threshold, stats via the Flask API
-scripts/app.sh logs | status | stop     # always stop when done
+scripts/app.sh status | stop            # always stop when done; log in test_results/app/app.log
 uv run python main.py --source <video> --report_json out.json --max_frames 300   # JSON counts + events
 ```
 Headless runs must not write into the repo root: `count_video.py` and `app.sh` use their own run dirs, so the
